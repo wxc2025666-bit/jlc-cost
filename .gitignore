@@ -1,0 +1,17 @@
+# 依赖与构建产物
+node_modules/
+dist/
+*.tsbuildinfo
+
+# 本地环境变量与密钥（严禁上传云端或提交 Git）
+.env
+.env.local
+.env.*.local
+*.key
+*.pem
+
+# 临时日志与缓存
+*.log
+.DS_Store
+Thumbs.db
+.tmp/

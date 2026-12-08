@@ -1,0 +1,33 @@
+{
+  "name": "jlc-cost-pilot",
+  "version": "1.0.0",
+  "description": "嘉立创 EDA 实时元器件平替比价与电路适用性防坑助手（EDA 侧边栏插件 + .eprj3 CLI 扫描工具） #嘉立创EDA AI生态热身赛",
+  "license": "MIT",
+  "type": "commonjs",
+  "bin": {
+    "jlc-cost": "./dist/cli/index.js"
+  },
+  "scripts": {
+    "build": "tsc && node ./dist/extension/pack-eext.js",
+    "build:tsc": "tsc",
+    "pack:eext": "node ./dist/extension/pack-eext.js",
+    "generate:examples": "tsc && node ./dist/scripts/generate-examples.js",
+    "test": "tsc && node --test ./dist/tests/*.test.js",
+    "scan": "node ./dist/cli/index.js scan",
+    "verify": "tsc && node ./dist/cli/index.js verify",
+    "bench:models": "tsc && node ./dist/cli/index.js bench-models"
+  },
+  "keywords": [
+    "easyeda-pro",
+    "lceda-pro",
+    "eprj3",
+    "jlcpcb",
+    "lcsc",
+    "bom-cost",
+    "eda-extension"
+  ],
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}
