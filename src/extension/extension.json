@@ -1,0 +1,74 @@
+{
+  "name": "jlc-cost-pilot",
+  "uuid": "9c4e7f2a8b1d4e6f9a0c3b5d7e8f1a2b",
+  "displayName": "JLC-CostPilot 选型比价与防烧板助手",
+  "description": "画图实时比对同功能国产高性价比芯片与无源件价格、嘉立创 SMT 基础库换料费及电路耐压/电平防烧板红绿灯，支持一键放置平替器件。 #嘉立创EDA AI生态热身赛",
+  "version": "1.0.0",
+  "publisher": "wxc2025666-bit",
+  "engines": {
+    "eda": "^3.0.0"
+  },
+  "license": "MIT",
+  "categories": "Schematic",
+  "keywords": [
+    "平替比价",
+    "BOM降本",
+    "SMT基础库",
+    "防烧板",
+    "选型助手"
+  ],
+  "entry": "./dist/index",
+  "activationEvents": {},
+  "dependentExtensions": {},
+  "headerMenus": {
+    "home": [
+      {
+        "id": "jlc_cost_home_root",
+        "title": "选型比价助手",
+        "menuItems": [
+          {
+            "id": "jlc_cost_home_open",
+            "title": "打开元器件平替比价面板",
+            "registerFn": "openCostPilotPanel"
+          }
+        ]
+      }
+    ],
+    "sch": [
+      {
+        "id": "jlc_cost_sch_root",
+        "title": "选型比价助手",
+        "menuItems": [
+          {
+            "id": "jlc_cost_sch_open",
+            "title": "打开实时平替比价侧边栏",
+            "registerFn": "openCostPilotPanel"
+          },
+          {
+            "id": "jlc_cost_sch_sel",
+            "title": "比对当前选中元器件",
+            "registerFn": "analyzeSelectedPart"
+          },
+          {
+            "id": "jlc_cost_sch_all",
+            "title": "全图成本刺客与防烧板体检",
+            "registerFn": "scanCurrentSchematic"
+          }
+        ]
+      }
+    ],
+    "pcb": [
+      {
+        "id": "jlc_cost_pcb_root",
+        "title": "选型比价助手",
+        "menuItems": [
+          {
+            "id": "jlc_cost_pcb_open",
+            "title": "打开元器件选型比价面板",
+            "registerFn": "openCostPilotPanel"
+          }
+        ]
+      }
+    ]
+  }
+}
