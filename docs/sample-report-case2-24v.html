@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>JLC-CostPilot 选型比价与防烧板报告 - case2-24v-industrial-buck</title>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f4f6f9; color: #1e293b; margin: 0; padding: 24px; }
+  .container { max-width: 1320px; margin: 0 auto; }
+  .hero { background: linear-gradient(135deg, #1e40af, #2563eb); color: #fff; border-radius: 12px; padding: 24px 28px; margin-bottom: 20px; box-shadow: 0 6px 20px rgba(37,99,235,0.18); }
+  .hero h1 { margin: 0 0 8px; font-size: 22px; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 18px; }
+  .kpi { background: rgba(255,255,255,0.14); border-radius: 8px; padding: 14px; }
+  .kpi .label { font-size: 12px; opacity: 0.88; }
+  .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
+  .card { background: #fff; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
+  .card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .des-tag { background: #dbeafe; color: #1d4ed8; font-weight: 700; padding: 3px 8px; border-radius: 5px; margin-right: 8px; }
+  .cat-tag { background: #f1f5f9; color: #475569; font-size: 12px; padding: 2px 8px; border-radius: 4px; margin-left: 8px; }
+  .ctx-bar { background: #eff6ff; color: #1e3a8a; font-size: 13px; padding: 8px 12px; border-radius: 6px; margin-bottom: 10px; }
+  .hazard-banner { background: #fef2f2; border-left: 4px solid #dc2626; color: #991b1b; padding: 10px 12px; border-radius: 4px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+  th { background: #f8fafc; color: #475569; font-weight: 600; white-space: nowrap; }
+  .row-danger { background: #fff5f5; color: #7f1d1d; }
+  .row-safe { background: #f0fdf4; }
+  .saving-cell { font-weight: 700; color: #15803d; white-space: nowrap; }
+  .row-danger .saving-cell { color: #dc2626; }
+  .lcsc { color: #2563eb; font-family: monospace; }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="hero">
+    <h1>JLC-CostPilot 实时选型平替比价与防烧板审查报告 — case2-24v-industrial-buck</h1>
+    <div>核算基准：5 片打样 | 包含嘉立创经济型 SMT 扩展库 ¥20/种 换料费</div>
+    <div class="kpi-grid">
+      <div class="kpi"><div class="label">优化前综合总价</div><div class="val">¥190.75</div></div>
+      <div class="kpi"><div class="label">安全平替后总价</div><div class="val">¥9.20</div></div>
+      <div class="kpi"><div class="label">预计立省金额</div><div class="val">¥181.55 (-95.2%)</div></div>
+      <div class="kpi"><div class="label">防烧板风险拦截/预警</div><div class="val">3 次</div></div>
+    </div>
+  </div>
+  <section class="card">
+        <div class="card-header">
+          <div>
+            <span class="des-tag">U3</span>
+            <strong>OPA2333AIDR</strong>
+            <span class="cat-tag">运放 / 电流采样芯片</span>
+          </div>
+          <div class="orig-meta">
+            当前单价 <strong>¥11.50</strong> × 1颗 | 🟠 扩展库(+¥20换料费)
+          </div>
+        </div>
+        <div class="ctx-bar">🔌 电路网络识别：输入/供电引脚 V+ 连接网络 &quot;+5V&quot; (5V)</div>
+        
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>安全红绿灯</th><th>候选平替型号</th><th>厂商</th><th>单价</th><th>嘉立创SMT库别</th><th>核心适用参数</th><th>替换难度</th><th>5片综合节省</th><th>适用性与防坑依据</th>
+              </tr>
+            </thead>
+            <tbody><tr class="row-warn">
+            <td><span class="badge badge-warning">🟡 注意边界</span></td>
+            <td><strong>LMV358IDR</strong><br/><span class="lcsc">C7972</span> · SOIC-8</td>
+            <td>通用 / 国产轨到轨</td>
+            <td><strong>¥0.26</strong><br/><small>百片 ¥0.18</small></td>
+            <td>🟢 基础库(免换料费)</td>
+            <td>2.7~5.5V | 轨到轨输出通用双运放 | SMT 基础库!</td>
+            <td>Pin-to-Pin 原位直替</td>
+            <td class="saving-cell">立省 ¥76.20</td>
+            <td><strong>耐压余量偏紧：芯片上限 5.5V，当前电路 5V，注意抑制电源热插拔尖峰</strong><br/><small>3.3V/5V 单电源常规信号调理极高性价比基础库双运放（克服传统 LM358 在 3.3V 下最高只能输出 1.8V 的死区缺陷）。</small></td>
+          </tr>
+<tr class="row-warn">
+            <td><span class="badge badge-warning">🟡 注意边界</span></td>
+            <td><strong>RS8552XK</strong><br/><span class="lcsc">C255568</span> · SOP-8</td>
+            <td>润石科技 (RUNIC)</td>
+            <td><strong>¥1.35</strong><br/><small>百片 ¥0.98</small></td>
+            <td>🟢 优选库(免换料费)</td>
+            <td>2.5~5.5V | 自稳零超低失调轨到轨双运放 | Pin-to-Pin 直替 OPA2333</td>
+            <td>Pin-to-Pin 原位直替</td>
+            <td class="saving-cell">立省 ¥70.75</td>
+            <td><strong>耐压余量偏紧：芯片上限 5.5V，当前电路 5V，注意抑制电源热插拔尖峰</strong><br/><small>国产零漂移精密轨到轨双运放，SOP-8 原位直替 OPA2333，单颗立省 ¥10+ 且属 SMT 优选库！</small></td>
+          </tr></tbody>
+          </table>
+        </div>
+      </section>
+<section class="card">
+        <div class="card-header">
+          <div>
+            <span class="des-tag">U2</span>
+            <strong>MAX485ESA+T</strong>
+            <span class="cat-tag">RS485 / CAN 收发器</span>
+          </div>
+          <div class="orig-meta">
+            当前单价 <strong>¥5.80</strong> × 1颗 | 🟠 扩展库(+¥20换料费)
+          </div>
+        </div>
+        <div class="ctx-bar">🔌 电路网络识别：输入/供电引脚 VCC 连接网络 &quot;+5V&quot; (5V)</div>
+        
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>安全红绿灯</th><th>候选平替型号</th><th>厂商</th><th>单价</th><th>嘉立创SMT库别</th><th>核心适用参数</th><th>替换难度</th><th>5片综合节省</th><th>适用性与防坑依据</th>
+              </tr>
+            </thead>
+            <tbody><tr class="row-warn">
+            <td><span class="badge badge-warning">🟡 注意边界</span></td>
+            <td><strong>SIT3088EESA</strong><br/><span class="lcsc">C284086</span> · SOP-8</td>
+            <td>芯力特 (SIT)</td>
+            <td><strong>¥0.65</strong><br/><small>百片 ¥0.46</small></td>
+            <td>🟢 优选库(免换料费)</td>
+            <td>3.0~5.5V 宽压兼容(3.3V/5V通吃) | ±15kV ESD | Pin-to-Pin 直替 MAX485/3485</td>
+            <td>Pin-to-Pin 原位直替</td>
+            <td class="saving-cell">立省 ¥45.75</td>
+            <td><strong>耐压余量偏紧：芯片上限 5.5V，当前电路 5V，注意抑制电源热插拔尖峰</strong><br/><small>国产工业级宽供电 RS485 收发器，3.3V 和 5V 系统通用，SOP-8 原位直替 MAX485，单价仅六毛五！</small></td>
+          </tr></tbody>
+          </table>
+        </div>
+      </section>
+<section class="card">
+        <div class="card-header">
+          <div>
+            <span class="des-tag">U1</span>
+            <strong>LM2596S-5.0</strong>
+            <span class="cat-tag">DC-DC 开关稳压芯片</span>
+          </div>
+          <div class="orig-meta">
+            当前单价 <strong>¥4.50</strong> × 1颗 | 🟠 扩展库(+¥20换料费)
+          </div>
+        </div>
+        <div class="ctx-bar">🔌 电路网络识别：输入/供电引脚 VIN 连接网络 &quot;VIN_24V&quot; (24V)；输出引脚 OUT 连接网络 &quot;+5V&quot; (5V)</div>
+        
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>安全红绿灯</th><th>候选平替型号</th><th>厂商</th><th>单价</th><th>嘉立创SMT库别</th><th>核心适用参数</th><th>替换难度</th><th>5片综合节省</th><th>适用性与防坑依据</th>
+              </tr>
+            </thead>
+            <tbody><tr class="row-safe">
+            <td><span class="badge badge-safe">🟢 安全适用</span></td>
+            <td><strong>ETA2842S2G</strong><br/><span class="lcsc">C268715</span> · SOT-23-6</td>
+            <td>钰泰半导体 (ETA)</td>
+            <td><strong>¥0.78</strong><br/><small>百片 ¥0.56</small></td>
+            <td>🟢 优选库(免换料费)</td>
+            <td>4.5~38V 宽压 | 3A | SOT-23-6 超小封装 | 同步整流</td>
+            <td>选型期局部重绘</td>
+            <td class="saving-cell">立省 ¥38.60</td>
+            <td><strong>耐压安全：上限 38V &gt; 当前电路 24V（余量充足）</strong><br/><small>高耐压（38V）小体积 3A 同步降压，适合空间受限的 12V/24V 控制板降压到 5V 或 3.3V。</small></td>
+          </tr>
+<tr class="row-safe">
+            <td><span class="badge badge-safe">🟢 安全适用</span></td>
+            <td><strong>SCT2430STER</strong><br/><span class="lcsc">C500765</span> · ESOP-8</td>
+            <td>芯洲科技 (SCT)</td>
+            <td><strong>¥0.85</strong><br/><small>百片 ¥0.62</small></td>
+            <td>🟢 优选库(免换料费)</td>
+            <td>3.8~40V 宽压 | 3.5A | 570kHz | 同步整流(免肖特基)</td>
+            <td>选型期局部重绘</td>
+            <td class="saving-cell">立省 ¥38.25</td>
+            <td><strong>耐压安全：上限 40V &gt; 当前电路 24V（余量充足）</strong><br/><small>24V/12V 工业与机器人供电国产王牌平替！耐压高达 40V，内置下管省去一颗肖特基二极管，属 SMT 优选库免换料费。</small></td>
+          </tr>
+<tr class="row-safe">
+            <td><span class="badge badge-safe">🟢 安全适用</span></td>
+            <td><strong>TPS5430DDAR</strong><br/><span class="lcsc">C9864</span> · SOIC-8-EP</td>
+            <td>TI (德州仪器)</td>
+            <td><strong>¥7.80</strong><br/><small>百片 ¥5.90</small></td>
+            <td>🟠 扩展库(+¥20换料费)</td>
+            <td>5.5~36V 输入 | 3A | 500kHz | 异步(需外部肖特基)</td>
+            <td>选型期局部重绘</td>
+            <td class="saving-cell">立省 ¥-16.50</td>
+            <td><strong>耐压安全：上限 36V &gt; 当前电路 24V（余量充足）</strong><br/><small>电赛传统老教程常用宽压降压芯片，可靠性高但溢价明显，且需外接肖特基续流二极管并属 SMT 扩展库。</small></td>
+          </tr>
+<tr class="row-warn">
+            <td><span class="badge badge-warning">🟡 注意边界</span></td>
+            <td><strong>MP1584EN-LF-Z</strong><br/><span class="lcsc">C14259</span> · SOIC-8-EP</td>
+            <td>MPS (芯源系统)</td>
+            <td><strong>¥3.90</strong><br/><small>百片 ¥2.90</small></td>
+            <td>🟠 扩展库(+¥20换料费)</td>
+            <td>4.5~28V 输入 | 3A | 高频可调 | 异步(需肖特基)</td>
+            <td>选型期局部重绘</td>
+            <td class="saving-cell">立省 ¥3.00</td>
+            <td><strong>耐压余量偏紧：芯片上限 28V，当前电路 24V，注意抑制电源热插拔尖峰</strong><br/><small>常见航模降压模块主控，高频小电感，但单价仍偏高且异步架构需要续流二极管。</small></td>
+          </tr>
+<tr class="row-danger">
+            <td><span class="badge badge-danger">🔴 严禁替换(防烧板)</span></td>
+            <td><strong>SY8089AAAC</strong><br/><span class="lcsc">C78988</span> · SOT-23-5</td>
+            <td>矽力杰 (Silergy)</td>
+            <td><strong>¥0.28</strong><br/><small>百片 ¥0.19</small></td>
+            <td>🟢 基础库(免换料费)</td>
+            <td>2.7~5.5V 低压输入(上限5.5V!) | 2A | 1.5MHz | SMT 基础库</td>
+            <td>选型期局部重绘</td>
+            <td class="saving-cell">严禁替换</td>
+            <td><strong>防烧板拦截：SY8089AAAC 最高耐压仅 5.5V，低于当前原理图电源网络 24V，替换后上电必烧毁！</strong><br/><small>USB 5V 或单节锂电池高效转 3.3V/1.8V 黄金型号（效率 &gt;92%，远优于 AMS1117 发热方案），SMT 基础库。</small></td>
+          </tr>
+<tr class="row-danger">
+            <td><span class="badge badge-danger">🔴 严禁替换(防烧板)</span></td>
+            <td><strong>MT2492</strong><br/><span class="lcsc">C89358</span> · SOT-23-6</td>
+            <td>航天民芯 ( Xi’an Aerosemi )</td>
+            <td><strong>¥0.32</strong><br/><small>百片 ¥0.22</small></td>
+            <td>🟢 基础库(免换料费)</td>
+            <td>4.5~16V 输入(上限16V!) | 2A | 同步整流 | SMT 基础库</td>
+            <td>选型期局部重绘</td>
+            <td class="saving-cell">严禁替换</td>
+            <td><strong>防烧板拦截：MT2492 最高耐压仅 16V，低于当前原理图电源网络 24V，替换后上电必烧毁！</strong><br/><small>12V/9V 输入转 5V/3.3V 极致省钱神器，属于嘉立创 SMT 基础库，单价仅三毛钱。</small></td>
+          </tr></tbody>
+          </table>
+        </div>
+      </section>
+<section class="card">
+        <div class="card-header">
+          <div>
+            <span class="des-tag">C1</span>
+            <strong>GRM21BR61H106KA43L</strong>
+            <span class="cat-tag">无源器件 / 二极管 / 晶振</span>
+          </div>
+          <div class="orig-meta">
+            当前单价 <strong>¥0.35</strong> × 1颗 | 🟠 扩展库(+¥20换料费)
+          </div>
+        </div>
+        <div class="ctx-bar">🔌 电路网络识别：从关联电源网络 &quot;VIN_24V&quot; 推断最高工作电压 24V</div>
+        
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>安全红绿灯</th><th>候选平替型号</th><th>厂商</th><th>单价</th><th>嘉立创SMT库别</th><th>核心适用参数</th><th>替换难度</th><th>5片综合节省</th><th>适用性与防坑依据</th>
+              </tr>
+            </thead>
+            <tbody><tr class="row-safe">
+            <td><span class="badge badge-safe">🟢 安全适用</span></td>
+            <td><strong>CL21B106KBQNNNE_50V</strong><br/><span class="lcsc">C45783</span> · C0805</td>
+            <td>三星 / 国巨 50V 高压规格</td>
+            <td><strong>¥0.15</strong><br/><small>百片 ¥0.11</small></td>
+            <td>🟢 优选库(免换料费)</td>
+            <td>10uF | 50V 高耐压 | X7R/X5R | 0805 | SMT 优选库(免换料费)</td>
+            <td>Pin-to-Pin 原位直替</td>
+            <td class="saving-cell">立省 ¥21.00</td>
+            <td><strong>耐压安全：上限 50V &gt; 当前电路 24V（余量充足）</strong><br/><small>专为 24V 工业输入端准备的 50V 耐压 0805 10uF 优选库电容，既免换料费又留足 2 倍耐压安全余量！</small></td>
+          </tr>
+<tr class="row-danger">
+            <td><span class="badge badge-danger">🔴 严禁替换(防烧板)</span></td>
+            <td><strong>CL21A106KAYNNNE</strong><br/><span class="lcsc">C15850</span> · C0805</td>
+            <td>三星 (Samsung) / 嘉立创基础库</td>
+            <td><strong>¥0.06</strong><br/><small>百片 ¥0.04</small></td>
+            <td>🟢 基础库(免换料费)</td>
+            <td>10uF | 25V 耐压(注意 24V 总线建议用 50V 款!) | X5R | 0805 | SMT 基础库</td>
+            <td>Pin-to-Pin 原位直替</td>
+            <td class="saving-cell">严禁替换</td>
+            <td><strong>电容耐压余量严重不足：额定 25V 贴片电容直接用于 24V 输入电源轨易因浪涌与直流偏置击穿，严禁替换（请选 50V 规格）！</strong><br/><small>嘉立创 SMT 基础库 0805 10uF/25V 滤波电容，适合 3.3V/5V/12V 电源滤波，免 ¥20 换料费。</small></td>
+          </tr></tbody>
+          </table>
+        </div>
+      </section>
+</div>
+</body>
+</html>
