@@ -1,0 +1,6 @@
+# 嘉立创 EDA V3 (.eprj3) 源文件严格要求使用 LF 作为记录行尾结束符，禁止 Git 自动转为 CRLF
+*.esch2 text eol=lf
+*.esym2 text eol=lf
+*.edev2 text eol=lf
+*.efoo2 text eol=lf
+*.epcb2 text eol=lf

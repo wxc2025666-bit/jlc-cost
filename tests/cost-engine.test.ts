@@ -80,9 +80,14 @@ describe('综合成本核算与电路上下文安全红绿灯测试', () => {
     assert.ok(q1Item.originalCircuitWarning);
     assert.match(q1Item.originalCircuitWarning, /栅极驱动严重不足/);
 
+    const nce6050 = q1Item.alternatives.find((a) => a.candidate.mpn === 'NCE6050KA');
+    assert.ok(nce6050);
+    assert.equal(nce6050.safetyStatus, 'safe');
+
     const cj3400 = q1Item.alternatives.find((a) => a.candidate.mpn === 'CJ3400');
     assert.ok(cj3400);
-    assert.equal(cj3400.safetyStatus, 'safe');
+    // CJ3400 虽满足 3.3V 驱动，但因电流上限 5.8A 小于原 TO-220 的 33A，应贴心给出 warning 提示核对负载电流
+    assert.equal(cj3400.safetyStatus, 'warning');
   });
 
   it('对缺失商城编号与自定义接插件零崩溃容错，清晰归入 unmappedItems 且不捏造数据', () => {

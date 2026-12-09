@@ -5,17 +5,17 @@
   "license": "MIT",
   "type": "commonjs",
   "bin": {
-    "jlc-cost": "./dist/cli/index.js"
+    "jlc-cost": "./dist/src/cli/index.js"
   },
   "scripts": {
-    "build": "tsc && node ./dist/extension/pack-eext.js",
+    "build": "tsc && node ./dist/src/extension/pack-eext.js",
     "build:tsc": "tsc",
-    "pack:eext": "node ./dist/extension/pack-eext.js",
+    "pack:eext": "node ./dist/src/extension/pack-eext.js",
     "generate:examples": "tsc && node ./dist/scripts/generate-examples.js",
     "test": "tsc && node --test ./dist/tests/*.test.js",
-    "scan": "node ./dist/cli/index.js scan",
-    "verify": "tsc && node ./dist/cli/index.js verify",
-    "bench:models": "tsc && node ./dist/cli/index.js bench-models"
+    "scan": "node ./dist/src/cli/index.js scan",
+    "verify": "tsc && node ./dist/src/cli/index.js verify",
+    "bench:models": "tsc && node ./dist/src/cli/index.js bench-models"
   },
   "keywords": [
     "easyeda-pro",
