@@ -90,7 +90,15 @@ export function formatTerminalSummary(report: ProjectCostReport): string {
       lines.push(`   ⚠️ 原电路隐患: ${item.originalCircuitWarning}`);
     }
 
-    for (const alt of item.alternatives.slice(0, 4)) {
+    const topSafeOrWarn = item.alternatives
+      .filter((a) => a.safetyStatus !== 'danger')
+      .slice(0, 3);
+    const dangerBlocked = item.alternatives
+      .filter((a) => a.safetyStatus === 'danger')
+      .slice(0, 2);
+    const displayAlts = [...topSafeOrWarn, ...dangerBlocked];
+
+    for (const alt of displayAlts) {
       const c = alt.candidate;
       const saveTag =
         alt.safetyStatus === 'danger'
