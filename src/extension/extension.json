@@ -34,6 +34,19 @@
         ]
       }
     ],
+    "blank": [
+      {
+        "id": "jlc_cost_blank_root",
+        "title": "选型比价助手",
+        "menuItems": [
+          {
+            "id": "jlc_cost_blank_open",
+            "title": "打开元器件平替比价面板",
+            "registerFn": "openCostPilotPanel"
+          }
+        ]
+      }
+    ],
     "sch": [
       {
         "id": "jlc_cost_sch_root",
