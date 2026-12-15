@@ -12,10 +12,12 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { analyzeProjectComponents } from '../core/cost-engine';
 import { parseEprj3Project } from '../core/eprj3-parser';
+import { findProfileByLcscId, findProfileByPartName } from '../core/knowledge-base';
 import {
   getLcedaCliVersion,
   validateEprj3SourceWithOfficialCli,
 } from '../core/lceda-cli-bridge';
+import { fetchLiveBundlesForComponents } from '../core/live-lcsc-client';
 import { runMultiProviderBenchmark } from '../core/llm-providers';
 import { SchematicComponentInstance } from '../core/types';
 import {
@@ -61,13 +63,21 @@ async function handleScan(args: string[]): Promise<void> {
 
   const boards = Number(getFlagValue(args, '--boards') || '5');
   const includeSmtFee = !args.includes('--no-smt-fee');
+  const onlyChips = args.includes('--chips-only');
+  const useLive = args.includes('--live');
   const format = (getFlagValue(args, '--format') || 'text').toLowerCase();
   const outPath = getFlagValue(args, '--out');
 
   const parsed = parseEprj3Project(target);
+  const liveRes = useLive
+    ? await fetchLiveBundlesForComponents(parsed.components, undefined, onlyChips)
+    : undefined;
+
   const report = analyzeProjectComponents(parsed.components, {
     boardCount: Number.isFinite(boards) && boards > 0 ? boards : 5,
     includeSmtChangeoverFee: includeSmtFee,
+    onlyChipsAndPower: onlyChips,
+    liveBundles: liveRes?.bundlesByGroupKey,
     projectName: parsed.projectName,
     projectSource: parsed.projectPath,
   });
@@ -133,8 +143,18 @@ async function handleCompare(args: string[]): Promise<void> {
     },
   };
 
+  // 若命令行显式指定 --live，或所查芯片不在本地内置精选图谱内，自动实时检索立创商城全量芯片库
+  const inLocalDb = Boolean(
+    findProfileByLcscId(mockInstance.lcscId) || findProfileByPartName(mockInstance.partName),
+  );
+  const useLive = args.includes('--live') || !inLocalDb;
+  const liveRes = useLive
+    ? await fetchLiveBundlesForComponents([mockInstance], undefined, false)
+    : undefined;
+
   const report = analyzeProjectComponents([mockInstance], {
     boardCount: boards,
+    liveBundles: liveRes?.bundlesByGroupKey,
     projectName: `单器件比对 (${query})`,
     projectSource: 'cli-compare',
   });

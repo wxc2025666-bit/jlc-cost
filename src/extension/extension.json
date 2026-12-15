@@ -3,7 +3,7 @@
   "uuid": "9c4e7f2a8b1d4e6f9a0c3b5d7e8f1a2b",
   "displayName": "JLC-CostPilot 选型比价与防烧板助手",
   "description": "画图实时比对同功能国产高性价比芯片与无源件价格、嘉立创 SMT 基础库换料费及电路耐压/电平防烧板红绿灯，支持一键放置平替器件。 #嘉立创EDA AI生态热身赛",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "publisher": "wxc2025666-bit",
   "engines": {
     "eda": "^3.0.0"

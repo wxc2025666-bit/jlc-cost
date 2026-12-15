@@ -106,6 +106,28 @@ export const PART_PROFILES_DB: PartSpecProfile[] = [
     schematicChangeGuide: 'ESOP-8 封装，重新连接反馈分压电阻（Vref=0.8V），可直接省掉原异步电路的外部续流肖特基二极管。',
   },
   {
+    mpn: 'SCT2630STER',
+    brand: '芯洲科技 (SCT)',
+    lcscId: 'C2837955',
+    category: 'dcdc_regulator',
+    functionalGroup: 'buck_step_down',
+    packageName: 'ESOP-8',
+    smtTier: 'preferred',
+    unitPriceRmb: 1.45,
+    bulkPriceRmb: 1.12,
+    specs: {
+      minVinV: 4.5,
+      maxVinV: 60,
+      maxCurrentA: 3.0,
+      quiescentCurrentUa: 25,
+      freqKhz: 570,
+      syncRectifier: true,
+      keyParamSummary: '4.5~60V 超宽高压输入 | 3A | 570kHz | 平替 LMR51610/TPS54360',
+    },
+    fitScenarioSummary: '36V/48V 电池组与高压电机母线降压首选国产 60V 高耐压降压芯片，高性价比替代 TI 60V LMR51610 / TPS54360 系列。',
+    schematicChangeGuide: 'ESOP-8 散热焊盘封装，核对反馈分压电阻（Vref=0.8V）。',
+  },
+  {
     mpn: 'ETA2842S2G',
     brand: '钰泰半导体 (ETA)',
     lcscId: 'C268715',
@@ -1032,14 +1054,52 @@ export const PART_PROFILES_DB: PartSpecProfile[] = [
     pinCompatibleWith: ['STM32F103C8T6'],
     schematicChangeGuide: '硬件引脚与电源分布同 STM32F103C8T6 高度兼容（需使用 WCH-Link 两线调试及沁恒 SDK 重新编译固件）。',
   },
+  {
+    mpn: 'AS5047P-ATSM',
+    brand: 'ams (艾迈斯半导体)',
+    lcscId: 'C962063',
+    category: 'mcu_controller',
+    functionalGroup: 'magnetic_angle_encoder',
+    packageName: 'TSSOP-14',
+    smtTier: 'extended',
+    unitPriceRmb: 29.76,
+    bulkPriceRmb: 24.5,
+    specs: {
+      minVinV: 3.0,
+      maxVinV: 5.5,
+      keyParamSummary: '3.0~5.5V | 14位高速磁旋转编码器 | SPI/ABI/UVW 输出 | TSSOP-14',
+    },
+    fitScenarioSummary: 'FOC 云台与伺服电机经典进口磁编码器，但单颗接近 30 元，占整块电机驱动板一半以上成本。',
+    schematicChangeGuide: '原器件基准',
+  },
+  {
+    mpn: 'MT6701CT-STD',
+    brand: '麦歌恩 (MagnTek)',
+    lcscId: 'C2856757',
+    category: 'mcu_controller',
+    functionalGroup: 'magnetic_angle_encoder',
+    packageName: 'SOP-8',
+    smtTier: 'preferred',
+    unitPriceRmb: 4.2,
+    bulkPriceRmb: 3.3,
+    specs: {
+      minVinV: 3.0,
+      maxVinV: 5.5,
+      keyParamSummary: '3.0~5.5V | 14位高速磁角度编码器(最高55000rpm) | I2C/SSI/ABZ/PWM | SOP-8',
+    },
+    fitScenarioSummary: '开源 FOC（SimpleFOC/ODrive 国产改版）大规模采用的国产 14 位磁编码器神芯，单颗立省 ¥25+ 且属优选库！',
+    schematicChangeGuide: '改用更易焊接的 SOP-8 封装，支持 SSI 高速数字读取与 ABZ 增量脉冲。',
+  },
 ];
 
 /** 器件型号别名与前缀模糊归一索引（兼容不同尾缀包装码，如 TPS5430 / TPS5430DDA / LM2596-5.0） */
 const MPN_ALIAS_PREFIXES: Array<{ pattern: RegExp; canonicalMpn: string }> = [
   { pattern: /^TPS5430\b/i, canonicalMpn: 'TPS5430DDAR' },
+  { pattern: /^LMR516/i, canonicalMpn: 'TPS5430DDAR' },
   { pattern: /^LM2596[A-Z]*[-_]?5(\.0)?\b/i, canonicalMpn: 'LM2596S-5.0' },
   { pattern: /^MP1584/i, canonicalMpn: 'MP1584EN-LF-Z' },
   { pattern: /^SCT2430/i, canonicalMpn: 'SCT2430STER' },
+  { pattern: /^SCT2630/i, canonicalMpn: 'SCT2630STER' },
   { pattern: /^ETA2842/i, canonicalMpn: 'ETA2842S2G' },
   { pattern: /^MT2492/i, canonicalMpn: 'MT2492' },
   { pattern: /^SY8089/i, canonicalMpn: 'SY8089AAAC' },
@@ -1051,7 +1111,7 @@ const MPN_ALIAS_PREFIXES: Array<{ pattern: RegExp; canonicalMpn: string }> = [
   { pattern: /^TB6612/i, canonicalMpn: 'TB6612FNG,C,8,EL' },
   { pattern: /^DRV8833/i, canonicalMpn: 'DRV8833PWPR' },
   { pattern: /^AT8833/i, canonicalMpn: 'AT8833' },
-  { pattern: /^DRV8870/i, canonicalMpn: 'DRV8870DDAR' },
+  { pattern: /^DRV887[04]/i, canonicalMpn: 'DRV8870DDAR' },
   { pattern: /^AT8236/i, canonicalMpn: 'AT8236' },
   { pattern: /^IR2104/i, canonicalMpn: 'IR2104STRPBF' },
   { pattern: /^EG2104/i, canonicalMpn: 'EG2104M' },
@@ -1063,7 +1123,7 @@ const MPN_ALIAS_PREFIXES: Array<{ pattern: RegExp; canonicalMpn: string }> = [
   { pattern: /^CH343/i, canonicalMpn: 'CH343P' },
   { pattern: /^MAX485/i, canonicalMpn: 'MAX485ESA+T' },
   { pattern: /^SIT3088/i, canonicalMpn: 'SIT3088EESA' },
-  { pattern: /^TJA1050/i, canonicalMpn: 'TJA1050T/CM,118' },
+  { pattern: /^(TJA1050|TCAN341|SN65HVD23)/i, canonicalMpn: 'TJA1050T/CM,118' },
   { pattern: /^SIT1051/i, canonicalMpn: 'SIT1051T/3' },
   { pattern: /^IRF540/i, canonicalMpn: 'IRF540NPBF' },
   { pattern: /^SI2302/i, canonicalMpn: 'SI2302CDS-T1-GE3' },
@@ -1072,7 +1132,7 @@ const MPN_ALIAS_PREFIXES: Array<{ pattern: RegExp; canonicalMpn: string }> = [
   { pattern: /^OPA2333/i, canonicalMpn: 'OPA2333AIDR' },
   { pattern: /^RS8552/i, canonicalMpn: 'RS8552XK' },
   { pattern: /^LMV358/i, canonicalMpn: 'LMV358IDR' },
-  { pattern: /^INA199/i, canonicalMpn: 'INA199A1DCKR' },
+  { pattern: /^(INA199|INA240|INA180)/i, canonicalMpn: 'INA199A1DCKR' },
   { pattern: /^TP181A1/i, canonicalMpn: 'TP181A1-CR' },
   { pattern: /^LTC4054/i, canonicalMpn: 'LTC4054ES5-4.2#TRMPBF' },
   { pattern: /^LP4054/i, canonicalMpn: 'LP4054HSPF' },
@@ -1080,6 +1140,8 @@ const MPN_ALIAS_PREFIXES: Array<{ pattern: RegExp; canonicalMpn: string }> = [
   { pattern: /^CH224K/i, canonicalMpn: 'CH224K' },
   { pattern: /^STM32F103C8/i, canonicalMpn: 'STM32F103C8T6' },
   { pattern: /^CH32V203C8/i, canonicalMpn: 'CH32V203C8T6' },
+  { pattern: /^AS5047/i, canonicalMpn: 'AS5047P-ATSM' },
+  { pattern: /^MT6701/i, canonicalMpn: 'MT6701CT-STD' },
 ];
 
 /** 按立创商城 C 编号精确查找档案 */
@@ -1211,4 +1273,68 @@ export function getCandidatesByFunctionalGroup(
     }
     return true;
   });
+}
+
+/**
+ * 为内置或动态芯片档案统一生成直观的“多少伏、多少安、关键性能”结构化参比胶囊
+ */
+export function getStructuredHighlightsForProfile(
+  profile: PartSpecProfile,
+): Array<{ label: string; value: string }> {
+  if (profile.specs.paramHighlights && profile.specs.paramHighlights.length > 0) {
+    return profile.specs.paramHighlights;
+  }
+
+  const s = profile.specs;
+  const pills: Array<{ label: string; value: string }> = [];
+
+  if (s.minVinV !== undefined && s.maxVinV !== undefined) {
+    pills.push({ label: '适用电压', value: `${s.minVinV}V~${s.maxVinV}V` });
+  } else if (s.maxVinV !== undefined) {
+    pills.push({
+      label: profile.category === 'power_mosfet' ? '耐压 Vds' : '最高耐压',
+      value: `${s.maxVinV}V`,
+    });
+  }
+
+  if (s.fixedVoutV !== undefined) {
+    pills.push({ label: '输出电压', value: `固定 ${s.fixedVoutV}V` });
+  } else if (profile.category === 'dcdc_regulator') {
+    pills.push({ label: '输出电压', value: '可调输出' });
+  }
+
+  if (s.maxCurrentA !== undefined) {
+    const currStr =
+      s.maxCurrentA < 1 ? `${Math.round(s.maxCurrentA * 1000)}mA` : `${s.maxCurrentA}A`;
+    pills.push({ label: '最大电流', value: currStr });
+  }
+
+  if (s.minGateDriveV !== undefined) {
+    pills.push({ label: '开启栅压', value: `≥${s.minGateDriveV}V` });
+  }
+  if (s.rdsOnMohm !== undefined) {
+    pills.push({ label: '导通内阻', value: `${s.rdsOnMohm}mΩ` });
+  }
+  if (s.freqKhz !== undefined) {
+    const syncTag =
+      s.syncRectifier === true ? '·同步' : s.syncRectifier === false ? '·异步' : '';
+    pills.push({ label: '开关频率', value: `${s.freqKhz}kHz${syncTag}` });
+  }
+  if (s.quiescentCurrentUa !== undefined && profile.category === 'ldo_regulator') {
+    pills.push({
+      label: '静态功耗',
+      value:
+        s.quiescentCurrentUa >= 1000
+          ? `${(s.quiescentCurrentUa / 1000).toFixed(1)}mA`
+          : `${s.quiescentCurrentUa}uA`,
+    });
+  }
+  if (s.builtInCrystal !== undefined) {
+    pills.push({ label: '外部晶振', value: s.builtInCrystal ? '免晶振(内置)' : '需外挂12MHz' });
+  }
+  if (s.railToRail !== undefined) {
+    pills.push({ label: '输出摆幅', value: s.railToRail ? '轨到轨输出' : '非轨到轨' });
+  }
+
+  return pills.slice(0, 5);
 }

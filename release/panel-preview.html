@@ -85,6 +85,16 @@
       cursor: pointer;
       user-select: none;
     }
+    #perm-hint-banner {
+      display: none;
+      background: #fffbeb;
+      border: 1px solid #fde047;
+      color: #92400e;
+      border-radius: 7px;
+      padding: 7px 10px;
+      margin-bottom: 8px;
+      font-size: 11.5px;
+    }
     .control-panel {
       background: var(--card);
       border: 1px solid var(--border);
@@ -188,9 +198,17 @@
       display: flex;
       flex-wrap: wrap;
       gap: 5px;
-      margin: 5px 0 8px;
+      margin: 5px 0 6px;
       font-size: 11px;
       color: var(--muted);
+      align-items: center;
+    }
+    .cat-badge {
+      background: #eef2ff;
+      color: #3730a3;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
     }
     .ctx-pill {
       background: #e0f2fe;
@@ -198,6 +216,37 @@
       padding: 1px 6px;
       border-radius: 4px;
       font-weight: 600;
+    }
+    /* 核心“多少伏、多少安”参比胶囊样式 */
+    .spec-pills-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin: 5px 0 7px;
+    }
+    .spec-pill {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      line-height: 1.3;
+    }
+    .spec-pill em {
+      font-style: normal;
+      color: #64748b;
+      margin-right: 2px;
+    }
+    .spec-pill-src {
+      background: #f8fafc;
+      border-color: #93c5fd;
+      color: #1e3a8a;
+    }
+    .spec-pill-lowstock {
+      background: #fef2f2;
+      border-color: #f87171;
+      color: #b91c1c;
     }
     .orig-hazard {
       background: var(--danger-bg);
@@ -237,14 +286,31 @@
     .pill-danger { background: #fee2e2; color: var(--danger-fg); }
     .alt-mpn { font-size: 13px; }
     .alt-lcsc { font-family: monospace; color: #2563eb; font-weight: 600; margin-left: 4px; }
+    .live-tag {
+      font-size: 10px;
+      background: #dbeafe;
+      color: #1e40af;
+      padding: 0 5px;
+      border-radius: 3px;
+      margin-left: 4px;
+    }
+    .curated-tag {
+      font-size: 10px;
+      background: #fae8ff;
+      color: #86198f;
+      padding: 0 5px;
+      border-radius: 3px;
+      margin-left: 4px;
+    }
     .save-good { color: #15803d; font-weight: 700; font-size: 12px; }
+    .save-neutral { color: #475569; font-size: 11.5px; }
     .save-danger { color: #dc2626; font-weight: 700; font-size: 11.5px; }
     .alt-price-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
       align-items: center;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
       font-size: 11.5px;
     }
     .chip {
@@ -257,12 +323,11 @@
     .chip-pref { background: #d1fae5; color: #065f46; }
     .chip-ext { background: #ffedd5; color: #9a3412; }
     .chip-unk, .chip-diff { background: #e2e8f0; color: #334155; }
-    .alt-params, .alt-reason, .alt-fit, .alt-guide {
+    .alt-reason, .alt-fit {
       font-size: 11.5px;
       margin-top: 3px;
       color: #1e293b;
     }
-    .alt-guide { color: #475569; }
     .alt-actions {
       display: flex;
       justify-content: space-between;
@@ -309,21 +374,25 @@
 <body>
   <div class="topbar">
     <div class="topbar-row">
-      <div class="brand-title">💰 JLC-CostPilot 选型比价与防烧板</div>
+      <div class="brand-title">💰 JLC-CostPilot 芯片实时比价与参比</div>
       <span id="host-env-badge" class="env-badge env-sandbox">检测环境中...</span>
     </div>
     <div class="action-row">
-      <button id="btn-scan-selected" class="btn-white">🎯 比对选中器件</button>
-      <button id="btn-scan-all" class="btn-glass">📋 全图成本刺客体检</button>
-      <label class="auto-follow-lbl" title="开启后在原理图点击任意芯片，本面板自动同步比对">
+      <button id="btn-scan-selected" class="btn-white">🎯 比对选中芯片</button>
+      <button id="btn-scan-all" class="btn-glass">📋 全图芯片实时体检</button>
+      <label class="auto-follow-lbl" title="开启后在原理图点击任意芯片，本面板自动实时拉取立创商城同类比价">
         <input type="checkbox" id="chk-auto-follow" checked /> 自动跟随点选
       </label>
     </div>
   </div>
 
+  <div id="perm-hint-banner">
+    💡 <strong>开启实时单价与库存提示：</strong>当前已通过免权限综合库为您列举同类芯片与电压/电流规格。前往【扩展管理器】为本插件打开<strong>“允许外部交互”</strong>开关并重开面板，即可同步显示立创商城实时人民币单价与现货库存！
+  </div>
+
   <div class="control-panel">
     <div class="search-row">
-      <select id="category-select" title="按十大高频品类浏览比价">
+      <select id="category-select" title="按十大高频芯片品类浏览">
         <option value="all">全部十大品类</option>
         <option value="dcdc_regulator">1. DC-DC 降压/升压</option>
         <option value="ldo_regulator">2. LDO 线性稳压器</option>
@@ -334,33 +403,35 @@
         <option value="opamp_current_sense">7. 运放 / 电流采样</option>
         <option value="battery_pd_power">8. 锂电 / PD 诱骗</option>
         <option value="smt_passive_diode">9. 基础库阻容二极管</option>
-        <option value="mcu_controller">10. 常用 32 位 MCU</option>
+        <option value="mcu_controller">10. MCU / 编码器芯片</option>
       </select>
-      <input type="text" id="search-input" placeholder="搜型号/功能 (如 TPS5430 / 降压 / IRF540)" />
-      <button id="btn-do-search" class="btn-primary">比价</button>
+      <input type="text" id="search-input" placeholder="搜立创商城任意芯片型号或C编号 (如 DRV8874 / INA240)" />
+      <button id="btn-do-search" class="btn-primary">商城比价</button>
     </div>
 
     <div class="sim-grid">
-      <span>⚡ 电路电压约束:</span>
       <select id="sim-vin" title="设定或覆盖输入电源电压，实时观察防烧板红绿灯拦截">
-        <option value="">自动识别网络</option>
+        <option value="">输入电压: 自动读图</option>
         <option value="5">Vin = 5V (USB)</option>
         <option value="12">Vin = 12V</option>
-        <option value="24">Vin = 24V (工业高压!)</option>
+        <option value="24">Vin = 24V (工业母线)</option>
         <option value="36">Vin = 36V</option>
       </select>
       <select id="sim-logic" title="设定 MCU GPIO 驱动电平">
         <option value="">控制电平: 自动</option>
-        <option value="3.3">3.3V MCU 驱动</option>
-        <option value="5">5.0V 驱动</option>
+        <option value="3.3">3.3V IO</option>
+        <option value="5">5.0V IO</option>
       </select>
-      <select id="opt-boards" title="目标打样/小批量生产片数">
+      <select id="opt-boards" title="目标打样/生产片数">
         <option value="5" selected>5片打样</option>
-        <option value="20">20片小批</option>
+        <option value="20">20片</option>
         <option value="100">100片批量</option>
       </select>
+      <label style="display:flex;align-items:center;gap:2px;cursor:pointer;" title="全图扫描时自动跳过排针端子和普通阻容，只聚焦核心芯片与功率管">
+        <input type="checkbox" id="opt-only-chips" checked /> 仅看芯片
+      </label>
       <label style="display:flex;align-items:center;gap:2px;cursor:pointer;">
-        <input type="checkbox" id="opt-smt-fee" checked /> 含扩展库¥20换料费
+        <input type="checkbox" id="opt-smt-fee" checked /> 含¥20换料费
       </label>
       <label style="display:flex;align-items:center;gap:2px;cursor:pointer;">
         <input type="checkbox" id="sim-battery" /> 电池待机
@@ -368,9 +439,9 @@
     </div>
 
     <div class="preset-bar">
-      <span style="font-size:11px;color:#64748b;">快速演示样例:</span>
-      <button class="btn-preset" data-preset="case2_24v">24V高压防烧板拦截</button>
-      <button class="btn-preset" data-preset="case1">12V小车控制板降本</button>
+      <span style="font-size:11px;color:#64748b;">快速演示:</span>
+      <button class="btn-preset" data-preset="case2_24v">24V高压防烧板</button>
+      <button class="btn-preset" data-preset="case1">12V电机与传感器降本</button>
       <button class="btn-preset" data-preset="case3_mos">3.3V直驱MOS预警</button>
     </div>
   </div>
@@ -662,6 +733,53 @@
       return true;
     });
   }
+  function getStructuredHighlightsForProfile(profile) {
+    if (profile.specs.paramHighlights && profile.specs.paramHighlights.length > 0) {
+      return profile.specs.paramHighlights;
+    }
+    const s = profile.specs;
+    const pills = [];
+    if (s.minVinV !== void 0 && s.maxVinV !== void 0) {
+      pills.push({ label: "适用电压", value: `${s.minVinV}V~${s.maxVinV}V` });
+    } else if (s.maxVinV !== void 0) {
+      pills.push({
+        label: profile.category === "power_mosfet" ? "耐压 Vds" : "最高耐压",
+        value: `${s.maxVinV}V`
+      });
+    }
+    if (s.fixedVoutV !== void 0) {
+      pills.push({ label: "输出电压", value: `固定 ${s.fixedVoutV}V` });
+    } else if (profile.category === "dcdc_regulator") {
+      pills.push({ label: "输出电压", value: "可调输出" });
+    }
+    if (s.maxCurrentA !== void 0) {
+      const currStr = s.maxCurrentA < 1 ? `${Math.round(s.maxCurrentA * 1e3)}mA` : `${s.maxCurrentA}A`;
+      pills.push({ label: "最大电流", value: currStr });
+    }
+    if (s.minGateDriveV !== void 0) {
+      pills.push({ label: "开启栅压", value: `≥${s.minGateDriveV}V` });
+    }
+    if (s.rdsOnMohm !== void 0) {
+      pills.push({ label: "导通内阻", value: `${s.rdsOnMohm}mΩ` });
+    }
+    if (s.freqKhz !== void 0) {
+      const syncTag = s.syncRectifier === true ? "·同步" : s.syncRectifier === false ? "·异步" : "";
+      pills.push({ label: "开关频率", value: `${s.freqKhz}kHz${syncTag}` });
+    }
+    if (s.quiescentCurrentUa !== void 0 && profile.category === "ldo_regulator") {
+      pills.push({
+        label: "静态功耗",
+        value: s.quiescentCurrentUa >= 1e3 ? `${(s.quiescentCurrentUa / 1e3).toFixed(1)}mA` : `${s.quiescentCurrentUa}uA`
+      });
+    }
+    if (s.builtInCrystal !== void 0) {
+      pills.push({ label: "外部晶振", value: s.builtInCrystal ? "免晶振(内置)" : "需外挂12MHz" });
+    }
+    if (s.railToRail !== void 0) {
+      pills.push({ label: "输出摆幅", value: s.railToRail ? "轨到轨输出" : "非轨到轨" });
+    }
+    return pills.slice(0, 5);
+  }
   var PART_PROFILES_DB, MPN_ALIAS_PREFIXES;
   var init_knowledge_base = __esm({
     "src/core/knowledge-base.ts"() {
@@ -760,6 +878,28 @@
           },
           fitScenarioSummary: "24V/12V 工业与机器人供电国产王牌平替！耐压高达 40V，内置下管省去一颗肖特基二极管，属 SMT 优选库免换料费。",
           schematicChangeGuide: "ESOP-8 封装，重新连接反馈分压电阻（Vref=0.8V），可直接省掉原异步电路的外部续流肖特基二极管。"
+        },
+        {
+          mpn: "SCT2630STER",
+          brand: "芯洲科技 (SCT)",
+          lcscId: "C2837955",
+          category: "dcdc_regulator",
+          functionalGroup: "buck_step_down",
+          packageName: "ESOP-8",
+          smtTier: "preferred",
+          unitPriceRmb: 1.45,
+          bulkPriceRmb: 1.12,
+          specs: {
+            minVinV: 4.5,
+            maxVinV: 60,
+            maxCurrentA: 3,
+            quiescentCurrentUa: 25,
+            freqKhz: 570,
+            syncRectifier: true,
+            keyParamSummary: "4.5~60V 超宽高压输入 | 3A | 570kHz | 平替 LMR51610/TPS54360"
+          },
+          fitScenarioSummary: "36V/48V 电池组与高压电机母线降压首选国产 60V 高耐压降压芯片，高性价比替代 TI 60V LMR51610 / TPS54360 系列。",
+          schematicChangeGuide: "ESOP-8 散热焊盘封装，核对反馈分压电阻（Vref=0.8V）。"
         },
         {
           mpn: "ETA2842S2G",
@@ -1678,13 +1818,51 @@
           fitScenarioSummary: "主频翻倍至 144MHz 且多一路 USB Host/Device，LQFP-48 硬件引脚直接兼容 STM32F103C8T6，单价仅 ¥2.5！",
           pinCompatibleWith: ["STM32F103C8T6"],
           schematicChangeGuide: "硬件引脚与电源分布同 STM32F103C8T6 高度兼容（需使用 WCH-Link 两线调试及沁恒 SDK 重新编译固件）。"
+        },
+        {
+          mpn: "AS5047P-ATSM",
+          brand: "ams (艾迈斯半导体)",
+          lcscId: "C962063",
+          category: "mcu_controller",
+          functionalGroup: "magnetic_angle_encoder",
+          packageName: "TSSOP-14",
+          smtTier: "extended",
+          unitPriceRmb: 29.76,
+          bulkPriceRmb: 24.5,
+          specs: {
+            minVinV: 3,
+            maxVinV: 5.5,
+            keyParamSummary: "3.0~5.5V | 14位高速磁旋转编码器 | SPI/ABI/UVW 输出 | TSSOP-14"
+          },
+          fitScenarioSummary: "FOC 云台与伺服电机经典进口磁编码器，但单颗接近 30 元，占整块电机驱动板一半以上成本。",
+          schematicChangeGuide: "原器件基准"
+        },
+        {
+          mpn: "MT6701CT-STD",
+          brand: "麦歌恩 (MagnTek)",
+          lcscId: "C2856757",
+          category: "mcu_controller",
+          functionalGroup: "magnetic_angle_encoder",
+          packageName: "SOP-8",
+          smtTier: "preferred",
+          unitPriceRmb: 4.2,
+          bulkPriceRmb: 3.3,
+          specs: {
+            minVinV: 3,
+            maxVinV: 5.5,
+            keyParamSummary: "3.0~5.5V | 14位高速磁角度编码器(最高55000rpm) | I2C/SSI/ABZ/PWM | SOP-8"
+          },
+          fitScenarioSummary: "开源 FOC（SimpleFOC/ODrive 国产改版）大规模采用的国产 14 位磁编码器神芯，单颗立省 ¥25+ 且属优选库！",
+          schematicChangeGuide: "改用更易焊接的 SOP-8 封装，支持 SSI 高速数字读取与 ABZ 增量脉冲。"
         }
       ];
       MPN_ALIAS_PREFIXES = [
         { pattern: /^TPS5430\b/i, canonicalMpn: "TPS5430DDAR" },
+        { pattern: /^LMR516/i, canonicalMpn: "TPS5430DDAR" },
         { pattern: /^LM2596[A-Z]*[-_]?5(\.0)?\b/i, canonicalMpn: "LM2596S-5.0" },
         { pattern: /^MP1584/i, canonicalMpn: "MP1584EN-LF-Z" },
         { pattern: /^SCT2430/i, canonicalMpn: "SCT2430STER" },
+        { pattern: /^SCT2630/i, canonicalMpn: "SCT2630STER" },
         { pattern: /^ETA2842/i, canonicalMpn: "ETA2842S2G" },
         { pattern: /^MT2492/i, canonicalMpn: "MT2492" },
         { pattern: /^SY8089/i, canonicalMpn: "SY8089AAAC" },
@@ -1696,7 +1874,7 @@
         { pattern: /^TB6612/i, canonicalMpn: "TB6612FNG,C,8,EL" },
         { pattern: /^DRV8833/i, canonicalMpn: "DRV8833PWPR" },
         { pattern: /^AT8833/i, canonicalMpn: "AT8833" },
-        { pattern: /^DRV8870/i, canonicalMpn: "DRV8870DDAR" },
+        { pattern: /^DRV887[04]/i, canonicalMpn: "DRV8870DDAR" },
         { pattern: /^AT8236/i, canonicalMpn: "AT8236" },
         { pattern: /^IR2104/i, canonicalMpn: "IR2104STRPBF" },
         { pattern: /^EG2104/i, canonicalMpn: "EG2104M" },
@@ -1708,7 +1886,7 @@
         { pattern: /^CH343/i, canonicalMpn: "CH343P" },
         { pattern: /^MAX485/i, canonicalMpn: "MAX485ESA+T" },
         { pattern: /^SIT3088/i, canonicalMpn: "SIT3088EESA" },
-        { pattern: /^TJA1050/i, canonicalMpn: "TJA1050T/CM,118" },
+        { pattern: /^(TJA1050|TCAN341|SN65HVD23)/i, canonicalMpn: "TJA1050T/CM,118" },
         { pattern: /^SIT1051/i, canonicalMpn: "SIT1051T/3" },
         { pattern: /^IRF540/i, canonicalMpn: "IRF540NPBF" },
         { pattern: /^SI2302/i, canonicalMpn: "SI2302CDS-T1-GE3" },
@@ -1717,15 +1895,453 @@
         { pattern: /^OPA2333/i, canonicalMpn: "OPA2333AIDR" },
         { pattern: /^RS8552/i, canonicalMpn: "RS8552XK" },
         { pattern: /^LMV358/i, canonicalMpn: "LMV358IDR" },
-        { pattern: /^INA199/i, canonicalMpn: "INA199A1DCKR" },
+        { pattern: /^(INA199|INA240|INA180)/i, canonicalMpn: "INA199A1DCKR" },
         { pattern: /^TP181A1/i, canonicalMpn: "TP181A1-CR" },
         { pattern: /^LTC4054/i, canonicalMpn: "LTC4054ES5-4.2#TRMPBF" },
         { pattern: /^LP4054/i, canonicalMpn: "LP4054HSPF" },
         { pattern: /^FUSB302/i, canonicalMpn: "FUSB302BMPX" },
         { pattern: /^CH224K/i, canonicalMpn: "CH224K" },
         { pattern: /^STM32F103C8/i, canonicalMpn: "STM32F103C8T6" },
-        { pattern: /^CH32V203C8/i, canonicalMpn: "CH32V203C8T6" }
+        { pattern: /^CH32V203C8/i, canonicalMpn: "CH32V203C8T6" },
+        { pattern: /^AS5047/i, canonicalMpn: "AS5047P-ATSM" },
+        { pattern: /^MT6701/i, canonicalMpn: "MT6701CT-STD" }
       ];
+    }
+  });
+
+  // src/core/live-lcsc-client.ts
+  function cleanAttrValue(raw) {
+    if (typeof raw !== "string") return void 0;
+    const s = raw.trim();
+    if (!s || s === "-" || s === "--" || s === "无" || s === "N/A" || s.startsWith("={")) {
+      return void 0;
+    }
+    return s;
+  }
+  function isChipOrPowerSemiconductor(comp) {
+    const des = comp.designator.trim().toUpperCase();
+    if (/^(H|J|P|CN|CON|XS|XP|MH|FD|TP|BT|SW|KEY|K|SPK|BZ|LS|F|FB|L|R|C|Y|X)\d*$/i.test(des)) {
+      return false;
+    }
+    if (/^(U|IC|Q|VT|VR|M)\d*$/i.test(des)) {
+      return true;
+    }
+    if (/^D\d*$/i.test(des)) {
+      const combined = `${comp.partName} ${comp.value || ""}`.toUpperCase();
+      if (/(LED|LIGHT|RED|GREEN|BLUE|YELLOW)/.test(combined)) {
+        return false;
+      }
+      return /(TVS|ESD|SMBJ|SMF|PESD|SS14|SS24|SS34|SS54|SK34|B5819|1N58)/.test(combined);
+    }
+    return /[A-Z]{2,}\d{2,}/i.test(comp.partName);
+  }
+  function normalizeLcscSmtTier(rawClass) {
+    if (!rawClass) return "unknown";
+    const s = rawClass.toLowerCase();
+    if (s.includes("basic") || s.includes("基础")) return "basic";
+    if (s.includes("prefer") || s.includes("优选")) return "preferred";
+    if (s.includes("extend") || s.includes("扩展")) return "extended";
+    return "unknown";
+  }
+  function mapCatalogNameToCategory(catalogName = "", partName = "") {
+    const s = `${catalogName} ${partName}`.toUpperCase();
+    if (/(DC-DC|开关稳压|开关电源|降压|升压|电荷泵)/.test(s)) return "dcdc_regulator";
+    if (/(LDO|线性稳压|基准电压)/.test(s)) return "ldo_regulator";
+    if (/(电机驱动|马达驱动|栅极驱动|半桥|步进)/.test(s)) return "motor_gate_driver";
+    if (/(USB.*串口|USB桥接|USB转换|UART|CH340|CP210|FT232)/.test(s)) return "usb_uart_bridge";
+    if (/(RS-?485|RS-?422|RS-?232|CAN|LIN|收发器|数字隔离)/.test(s)) return "bus_transceiver";
+    if (/(MOS|场效应管|IGBT)/.test(s)) return "power_mosfet";
+    if (/(运算放大|运放|比较器|电流感应|电流检测|仪表放大)/.test(s)) return "opamp_current_sense";
+    if (/(电池|充电|锂电|协议芯片|PD|诱骗|电源管理)/.test(s)) return "battery_pd_power";
+    if (/(单片机|MCU|微控制器|SOC|DSP|FPGA|传感器|编码器)/.test(s)) return "mcu_controller";
+    if (/(TVS|ESD|二极管|电容|电阻|电感|晶振)/.test(s)) return "smt_passive_diode";
+    return "other";
+  }
+  function parseVoltageSpecRange(raw) {
+    const cleaned = cleanAttrValue(raw);
+    if (!cleaned) return {};
+    const text = cleaned.replace(/，/g, ",");
+    const rangeMatch = text.match(/(-?\d+(?:\.\d+)?)\s*(mV|[vV])?\s*[~～\-至到]\s*(\+?\d+(?:\.\d+)?)\s*(mV|[vV])/i);
+    if (rangeMatch) {
+      const rawA = parseFloat(rangeMatch[1]);
+      const unitA = (rangeMatch[2] || rangeMatch[4] || "V").toLowerCase();
+      const rawB = parseFloat(rangeMatch[3]);
+      const unitB = (rangeMatch[4] || "V").toLowerCase();
+      const a = unitA === "mv" ? rawA / 1e3 : rawA;
+      const b = unitB === "mv" ? rawB / 1e3 : rawB;
+      if (Number.isFinite(a) && Number.isFinite(b) && b > 0) {
+        return {
+          minV: a > 0 ? Number(a.toFixed(2)) : void 0,
+          maxV: Number(Math.max(a, b).toFixed(2)),
+          display: `${a}V~${b}V`
+        };
+      }
+    }
+    const allVolts = [...text.matchAll(/(?<![A-Za-z0-9])(\d+(?:\.\d+)?)\s*[vV](?![aA\/])/g)].map((m) => parseFloat(m[1])).filter((v) => Number.isFinite(v) && v > 0 && v <= 2e3);
+    if (allVolts.length >= 2) {
+      const min = Math.min(...allVolts);
+      const max = Math.max(...allVolts);
+      return { minV: min, maxV: max, display: min === max ? `${max}V` : `${min}V~${max}V` };
+    }
+    if (allVolts.length === 1) {
+      return { maxV: allVolts[0], display: `${allVolts[0]}V` };
+    }
+    return {};
+  }
+  function parseCurrentSpec(raw) {
+    const cleaned = cleanAttrValue(raw);
+    if (!cleaned) return {};
+    const maMatch = cleaned.match(/(\d+(?:\.\d+)?)\s*mA\b/i);
+    if (maMatch) {
+      const val = parseFloat(maMatch[1]);
+      return { amp: Number((val / 1e3).toFixed(4)), display: `${val}mA` };
+    }
+    const aMatch = cleaned.match(/(\d+(?:\.\d+)?)\s*A(?![W-Za-z])/i);
+    if (aMatch) {
+      const val = parseFloat(aMatch[1]);
+      return { amp: val, display: `${val}A` };
+    }
+    return {};
+  }
+  function parseQuiescentUa(raw) {
+    const cleaned = cleanAttrValue(raw);
+    if (!cleaned) return void 0;
+    const na = cleaned.match(/(\d+(?:\.\d+)?)\s*nA\b/i);
+    if (na) return Number((parseFloat(na[1]) / 1e3).toFixed(4));
+    const ua = cleaned.match(/(\d+(?:\.\d+)?)\s*[uμ]A\b/i);
+    if (ua) return parseFloat(ua[1]);
+    const ma = cleaned.match(/(\d+(?:\.\d+)?)\s*mA\b/i);
+    if (ma) return parseFloat(ma[1]) * 1e3;
+    return void 0;
+  }
+  function extractStructuredParamHighlights(params) {
+    const { attrs, nameAndDesc, voltDisplay, currDisplay } = params;
+    const pills = [];
+    const vcm = cleanAttrValue(attrs["Vcm - Common Mode Voltage"]);
+    if (vcm) {
+      pills.push({ label: "共模耐压", value: vcm });
+      const singleSup = cleanAttrValue(attrs["Single Supply"]) || voltDisplay;
+      if (singleSup) pills.push({ label: "供电电压", value: singleSup });
+    } else if (voltDisplay) {
+      pills.push({ label: "适用电压", value: voltDisplay });
+    }
+    const vout = cleanAttrValue(attrs["Output Voltage"]);
+    if (vout) {
+      const outType = cleanAttrValue(attrs["Output Type"]);
+      pills.push({
+        label: "输出电压",
+        value: outType && !vout.includes(outType) ? `${vout} (${outType})` : vout
+      });
+    }
+    if (currDisplay) {
+      pills.push({ label: "最大电流", value: currDisplay });
+    }
+    const freq = cleanAttrValue(attrs["Frequency - Switching"]);
+    if (freq) {
+      const sync = cleanAttrValue(attrs["Synchronous Rectifier"]);
+      const syncTag = sync ? /是|yes/i.test(sync) ? "·同步" : "·异步" : "";
+      pills.push({ label: "开关频率", value: `${freq}${syncTag}` });
+    }
+    const rds = cleanAttrValue(attrs["RDS(on)"]) || cleanAttrValue(attrs["Rds On (Max) @ Id, Vgs"]);
+    if (rds) {
+      pills.push({ label: "导通内阻", value: rds });
+    }
+    const gain = cleanAttrValue(attrs["Gain"]);
+    if (gain) {
+      pills.push({ label: "增益", value: gain });
+    }
+    const bw = cleanAttrValue(attrs["Bandwidth"]) || cleanAttrValue(attrs["Gain Bandwidth Product"]);
+    if (bw) {
+      pills.push({ label: "带宽", value: bw });
+    }
+    const dataRate = cleanAttrValue(attrs["Data Rate"]);
+    if (dataRate) {
+      pills.push({ label: "通信速率", value: dataRate });
+    }
+    const iface = cleanAttrValue(attrs["Interface"]);
+    if (iface) {
+      pills.push({ label: "接口", value: iface });
+    }
+    const cpuSpeed = cleanAttrValue(attrs["CPU Maximum Speed"]);
+    const flashSize = cleanAttrValue(attrs["Program Storage Size"]);
+    if (cpuSpeed || flashSize) {
+      pills.push({ label: "主频/存储", value: [cpuSpeed, flashSize].filter(Boolean).join(" / ") });
+    }
+    if (pills.length < 2) {
+      const fn = cleanAttrValue(attrs["Function"]) || cleanAttrValue(attrs["Type"]);
+      if (fn) pills.push({ label: "功能类型", value: fn });
+      const bitMatch = nameAndDesc.match(/(\d{1,2}\s*位)/);
+      if (bitMatch) pills.push({ label: "分辨率", value: bitMatch[1] });
+    }
+    return pills.slice(0, 5);
+  }
+  function convertLcscProductToProfile(item, functionalGroup) {
+    const lcscId = (item.code || item.device_info?.attributes?.["Supplier Part"] || "").trim().toUpperCase();
+    if (!lcscId || !/^C\d{3,10}$/.test(lcscId) || /^C99\d{7,}$/.test(lcscId)) {
+      return null;
+    }
+    const attrs = item.device_info?.attributes || {};
+    const mpn = (cleanAttrValue(item.model) || cleanAttrValue(attrs["Manufacturer Part"]) || cleanAttrValue(item.name) || lcscId).trim();
+    const brand = (cleanAttrValue(item.brandName) || cleanAttrValue(attrs["Manufacturer"]) || "立创商城在售").trim();
+    const catalogName = (item.catalogName || "").trim();
+    const packageName = (cleanAttrValue(item.standard) || cleanAttrValue(attrs["Supplier Footprint"]) || "-").trim();
+    const smtTier = normalizeLcscSmtTier(
+      item["JLCPCB Part Class"] || attrs["JLCPCB Part Class"]
+    );
+    const prices = Array.isArray(item.priceList) ? item.priceList : [];
+    const unitPrice = prices.find((p) => p.startNumber <= 10)?.price ?? prices[0]?.price ?? 0;
+    const bulkPrice = prices.find((p) => p.startNumber >= 100)?.price ?? prices[prices.length - 1]?.price ?? unitPrice;
+    const stockNum = Number(item.stockNumber ?? 0);
+    const stockCount = Number.isFinite(stockNum) ? stockNum : 0;
+    const lcscPartName = cleanAttrValue(attrs["LCSC Part Name"]) || "";
+    const rawDesc = (item.device_info?.description || item.name || "").replace(/<[^>]+>/g, "").trim();
+    const combinedDesc = `${lcscPartName} ${rawDesc}`;
+    const voltCandidate = cleanAttrValue(attrs["Voltage - Supply"]) || cleanAttrValue(attrs["Voltage - Input (Max)"]) || cleanAttrValue(attrs["Voltage - Input"]) || cleanAttrValue(attrs["Drain to Source Voltage (Vdss)"]) || cleanAttrValue(attrs["Vcm - Common Mode Voltage"]) || cleanAttrValue(attrs["Single Supply"]) || cleanAttrValue(attrs["Voltage - Reverse Standoff (Typ)"]) || cleanAttrValue(attrs["Voltage - Breakdown (Min)"]) || cleanAttrValue(attrs["Voltage Rating (Max)"]) || combinedDesc;
+    const voltParsed = parseVoltageSpecRange(voltCandidate);
+    const currCandidate = cleanAttrValue(attrs["Output Current"]) || cleanAttrValue(attrs["Peak Current"]) || cleanAttrValue(attrs["Current - Output"]) || cleanAttrValue(attrs["Current - Continuous Drain (Id) @ 25°C"]) || cleanAttrValue(attrs["Current - Peak Output"]) || cleanAttrValue(attrs["Current Rating"]) || combinedDesc;
+    const currParsed = parseCurrentSpec(currCandidate);
+    const vgsRaw = cleanAttrValue(attrs["Vgs(th) (Max) @ Id"]) || cleanAttrValue(attrs["Gate Threshold Voltage"]);
+    let minGateDriveV;
+    if (vgsRaw) {
+      const vm = vgsRaw.match(/(\d+(?:\.\d+)?)\s*V/i);
+      if (vm) {
+        minGateDriveV = Number((parseFloat(vm[1]) * 1.4).toFixed(2));
+      }
+    }
+    const quiescentCurrentUa = parseQuiescentUa(
+      cleanAttrValue(attrs["Quiescent Current"]) || cleanAttrValue(attrs["Quiescent Current(Iq)"]) || cleanAttrValue(attrs["Quiescent Supply Current"])
+    );
+    const syncAttr = cleanAttrValue(attrs["Synchronous Rectifier"]);
+    const syncRect = syncAttr ? /是|yes|true/i.test(syncAttr) : void 0;
+    const paramHighlights = extractStructuredParamHighlights({
+      attrs,
+      nameAndDesc: combinedDesc,
+      voltDisplay: voltParsed.display,
+      currDisplay: currParsed.display,
+      packageName
+    });
+    const highlightText = paramHighlights.map((p) => `${p.label}: ${p.value}`).join(" | ");
+    const keyParamSummary = [
+      highlightText || combinedDesc.slice(0, 68) || catalogName,
+      `封装 ${packageName}`,
+      `库存 ${stockCount}`
+    ].filter(Boolean).join(" | ");
+    const cleanHighlight = (cleanAttrValue(item.highlightDesc) || cleanAttrValue(attrs["Features"]) || combinedDesc || `${catalogName} (${mpn})`).replace(/<[^>]+>/g, "").trim();
+    return {
+      mpn,
+      brand,
+      lcscId,
+      category: mapCatalogNameToCategory(catalogName, mpn),
+      functionalGroup,
+      packageName,
+      smtTier,
+      unitPriceRmb: Number(unitPrice.toFixed(4)),
+      bulkPriceRmb: Number(bulkPrice.toFixed(4)),
+      stockCount,
+      catalogName: catalogName || void 0,
+      catalogId: item.catalogId,
+      datasheetUrl: item.pdfFileUrl || cleanAttrValue(attrs["Datasheet"]),
+      isLiveFromLcsc: true,
+      specs: {
+        minVinV: voltParsed.minV,
+        maxVinV: voltParsed.maxV,
+        maxCurrentA: currParsed.amp,
+        minGateDriveV,
+        quiescentCurrentUa,
+        syncRectifier: syncRect,
+        keyParamSummary,
+        paramHighlights
+      },
+      fitScenarioSummary: cleanHighlight.slice(0, 120),
+      schematicChangeGuide: packageName && packageName !== "-" ? `封装 ${packageName}，替换前请对照立创商城数据手册核对引脚定义与外围电路` : "请核对立创商城数据手册引脚定义后替换"
+    };
+  }
+  function buildPeerKeywords(src) {
+    const attrs = src.device_info?.attributes || {};
+    const cat = src.catalogName || "";
+    const nameAndDesc = `${src.name || ""} ${attrs["LCSC Part Name"] || ""} ${src.device_info?.description || ""}`;
+    const queries = [];
+    if (cat.includes("DC-DC")) {
+      const fn = cleanAttrValue(attrs["Function"]) || (nameAndDesc.includes("升压") ? "升压型" : "降压型");
+      const vRange = parseVoltageSpecRange(cleanAttrValue(attrs["Voltage - Supply"]) || nameAndDesc);
+      if ((vRange.maxV ?? 0) >= 30) {
+        queries.push(`${fn} 40V`);
+        queries.push(`${fn} 60V`);
+      }
+      queries.push(`${fn} 同步`);
+    } else if (cat.includes("线性稳压") || cat.includes("LDO")) {
+      const vout = cleanAttrValue(attrs["Output Voltage"])?.match(/^\d+(?:\.\d+)?V/)?.[0] || "3.3V";
+      queries.push(`LDO ${vout}`);
+    } else if (cat.includes("位置传感器") || cat.includes("角度") || cat.includes("磁")) {
+      if (/磁|角度|编码|AS504|MT6/i.test(nameAndDesc + (src.model || ""))) {
+        queries.push("磁 角度");
+        queries.push("MT6701");
+      } else {
+        queries.push(cat);
+      }
+    } else if (cat.includes("TVS") || cat.includes("ESD") || cat.includes("浪涌")) {
+      const vMatch = nameAndDesc.match(/(\d+(?:\.\d+)?)\s*V/i);
+      queries.push(vMatch ? `${vMatch[1]}V` : "TVS");
+    } else {
+      const fn = cleanAttrValue(attrs["Function"]) || cleanAttrValue(attrs["Type"]) || "";
+      if (fn) queries.push(fn);
+      if (cat) queries.push(cat);
+    }
+    return [...new Set(queries.filter(Boolean))].slice(0, 2);
+  }
+  async function callLcscSearchApi(requester, payload) {
+    const raw = await requester(LCSC_PRODUCT_SEARCH_URL, payload);
+    if (!raw || raw.code !== 200 || !Array.isArray(raw.result?.productList)) {
+      return [];
+    }
+    return raw.result.productList;
+  }
+  async function lookupLiveLcscChipAndPeers(comp, requester = defaultNodeRequester, maxPeers = 10) {
+    const queryToken = (comp.lcscId || comp.partName || "").trim();
+    if (!queryToken || queryToken === "UNKNOWN_PART") {
+      return { peerCandidates: [] };
+    }
+    try {
+      let srcRaw = productByQueryCache.get(queryToken.toUpperCase());
+      if (srcRaw === void 0) {
+        const list = await callLcscSearchApi(requester, {
+          keyword: queryToken,
+          currPage: 1,
+          pageSize: 5
+        });
+        if (comp.lcscId) {
+          srcRaw = list.find((p) => (p.code || "").toUpperCase() === comp.lcscId.toUpperCase()) || list[0] || null;
+        } else {
+          const cleanTarget = comp.partName.toUpperCase();
+          srcRaw = list.find((p) => (p.model || "").toUpperCase() === cleanTarget) || list.find((p) => (p.model || "").toUpperCase().startsWith(cleanTarget)) || list[0] || null;
+        }
+        productByQueryCache.set(queryToken.toUpperCase(), srcRaw);
+      }
+      if (!srcRaw || !srcRaw.catalogId) {
+        return { peerCandidates: [] };
+      }
+      const groupKey = `live_cat_${srcRaw.catalogId}`;
+      const sourceProfile = convertLcscProductToProfile(srcRaw, groupKey) || void 0;
+      const peerKeywords = buildPeerKeywords(srcRaw);
+      const cacheKey = `${srcRaw.catalogId}::${peerKeywords.join("|")}`;
+      let rawPeers = peersByCatalogCache.get(cacheKey);
+      if (!rawPeers) {
+        const mergedMap = /* @__PURE__ */ new Map();
+        for (const kw of peerKeywords) {
+          const batch = await callLcscSearchApi(requester, {
+            keyword: kw,
+            catalogId: srcRaw.catalogId,
+            currPage: 1,
+            pageSize: 25
+          });
+          for (const item of batch) {
+            if (item.code && !mergedMap.has(item.code)) {
+              mergedMap.set(item.code, item);
+            }
+          }
+        }
+        rawPeers = [...mergedMap.values()];
+        peersByCatalogCache.set(cacheKey, rawPeers);
+      }
+      const srcCode = (srcRaw.code || "").toUpperCase();
+      const srcIsModule = /模块/.test(`${srcRaw.name || ""} ${srcRaw.model || ""}`);
+      const validProfiles = [];
+      for (const rp of rawPeers) {
+        if (!rp.code || rp.code.toUpperCase() === srcCode) {
+          continue;
+        }
+        if (!srcIsModule && /电源模块|隔离模块|K78\d{2}/i.test(`${rp.name || ""} ${rp.model || ""}`)) {
+          continue;
+        }
+        const prof = convertLcscProductToProfile(rp, groupKey);
+        if (!prof) {
+          continue;
+        }
+        if ((prof.stockCount ?? 0) < 10 || prof.unitPriceRmb <= 0) {
+          continue;
+        }
+        validProfiles.push(prof);
+      }
+      validProfiles.sort((a, b) => {
+        const aFree = a.smtTier === "basic" || a.smtTier === "preferred" ? 0 : 1;
+        const bFree = b.smtTier === "basic" || b.smtTier === "preferred" ? 0 : 1;
+        if (aFree !== bFree) {
+          return aFree - bFree;
+        }
+        return a.unitPriceRmb - b.unitPriceRmb;
+      });
+      return {
+        sourceProfile,
+        peerCandidates: validProfiles.slice(0, maxPeers)
+      };
+    } catch (err) {
+      const msg = String(err?.message || err);
+      const blocked = msg.includes("permission") || msg.includes("外部交互") || msg.includes("disabled") || msg.includes("SYS_ClientUrl");
+      return {
+        peerCandidates: [],
+        externalPermissionBlocked: blocked
+      };
+    }
+  }
+  async function fetchLiveBundlesForComponents(components, requester = defaultNodeRequester, onlyChips = true) {
+    const bundlesByGroupKey = /* @__PURE__ */ new Map();
+    let externalPermissionBlocked = false;
+    const uniqueTargets = /* @__PURE__ */ new Map();
+    for (const comp of components) {
+      if (onlyChips && !isChipOrPowerSemiconductor(comp)) {
+        continue;
+      }
+      const key = (comp.lcscId || comp.partName).trim().toUpperCase();
+      if (key && !uniqueTargets.has(key)) {
+        uniqueTargets.set(key, comp);
+      }
+    }
+    const entries = [...uniqueTargets.entries()];
+    const concurrency = 3;
+    for (let i = 0; i < entries.length; i += concurrency) {
+      const slice = entries.slice(i, i + concurrency);
+      const results = await Promise.all(
+        slice.map(async ([key, comp]) => {
+          const bundle = await lookupLiveLcscChipAndPeers(comp, requester);
+          return { key, bundle };
+        })
+      );
+      for (const { key, bundle } of results) {
+        if (bundle.externalPermissionBlocked) {
+          externalPermissionBlocked = true;
+        }
+        if (bundle.sourceProfile || bundle.peerCandidates.length > 0) {
+          bundlesByGroupKey.set(key, bundle);
+        }
+      }
+    }
+    return { bundlesByGroupKey, externalPermissionBlocked };
+  }
+  var LCSC_PRODUCT_SEARCH_URL, defaultNodeRequester, productByQueryCache, peersByCatalogCache;
+  var init_live_lcsc_client = __esm({
+    "src/core/live-lcsc-client.ts"() {
+      "use strict";
+      LCSC_PRODUCT_SEARCH_URL = "https://pro.lceda.cn/api/eda/product/search";
+      defaultNodeRequester = async (url, bodyObj) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 1e4);
+        try {
+          const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(bodyObj),
+            signal: controller.signal
+          });
+          if (!resp.ok) {
+            throw new Error(`HTTP ${resp.status}`);
+          }
+          return await resp.json();
+        } finally {
+          clearTimeout(timer);
+        }
+      };
+      productByQueryCache = /* @__PURE__ */ new Map();
+      peersByCatalogCache = /* @__PURE__ */ new Map();
     }
   });
 
@@ -1760,6 +2376,11 @@
     if (ctx.isBatteryPowered && profile.specs.quiescentCurrentUa !== void 0 && profile.specs.quiescentCurrentUa >= 1e3) {
       warnings.push(
         `电池续航刺客：检测到电池网络供电，但 ${profile.mpn} 静态电流高达 ${profile.specs.quiescentCurrentUa}uA (${(profile.specs.quiescentCurrentUa / 1e3).toFixed(1)}mA)，待机状态会快速耗尽电池！`
+      );
+    }
+    if (profile.stockCount !== void 0 && profile.stockCount < 20) {
+      warnings.push(
+        `立创商城库存告急：当前实时现货仅剩 ${profile.stockCount} 颗，存在断货无法贴片/采购风险，强烈建议评估下方高库存替代方案！`
       );
     }
     return warnings.length > 0 ? warnings.join("；") : void 0;
@@ -1909,9 +2530,10 @@
       recommendationScore: score
     };
   }
-  function analyzeProjectComponents(components, options = {}) {
+  function analyzeProjectComponents(rawComponents, options = {}) {
     const boardCount = Math.max(1, options.boardCount ?? 5);
     const includeSmtChangeoverFee = options.includeSmtChangeoverFee ?? true;
+    const components = options.onlyChipsAndPower ? rawComponents.filter((c) => isChipOrPowerSemiconductor(c)) : rawComponents;
     const groupedMap = /* @__PURE__ */ new Map();
     for (const comp of components) {
       const groupKey = [
@@ -1961,15 +2583,26 @@
     for (const group of groupedMap.values()) {
       const rep = group.representative;
       const qty = group.designators.length;
+      const liveKeyA = (rep.lcscId || "").trim().toUpperCase();
+      const liveKeyB = rep.partName.trim().toUpperCase();
+      const liveBundle = (liveKeyA ? options.liveBundles?.get(liveKeyA) : void 0) || options.liveBundles?.get(liveKeyB);
+      const liveSrc = liveBundle?.sourceProfile;
       const byLcsc = findProfileByLcscId(rep.lcscId);
       const byName = !byLcsc ? findProfileByPartName(rep.partName) : void 0;
-      const matchedProfile = byLcsc || byName?.profile;
+      const curatedProfile = byLcsc || byName?.profile;
+      const matchedProfile = liveSrc || curatedProfile;
       let matchConfidence = "unmapped";
       let functionalGroup = "";
       let category = "other";
       let sourceUnitPrice = 0;
       let sourceSmtTier = rep.declaredSmtTier || "unknown";
-      if (byLcsc) {
+      if (liveSrc) {
+        matchConfidence = "exact_lcsc";
+        functionalGroup = curatedProfile?.functionalGroup || liveSrc.functionalGroup;
+        category = curatedProfile && curatedProfile.category !== "other" ? curatedProfile.category : liveSrc.category;
+        sourceUnitPrice = pickEffectiveUnitPrice(liveSrc, boardCount, qty);
+        sourceSmtTier = liveSrc.smtTier !== "unknown" ? liveSrc.smtTier : rep.declaredSmtTier || curatedProfile?.smtTier || "unknown";
+      } else if (byLcsc) {
         matchConfidence = "exact_lcsc";
         functionalGroup = byLcsc.functionalGroup;
         category = byLcsc.category;
@@ -2003,7 +2636,7 @@
           designators: group.designators.sort(),
           partName: rep.partName,
           footprint: rep.footprint,
-          reason: rep.lcscId ? `商城编号 ${rep.lcscId} 暂不在内置高频比价图谱内（可在插件内联动官方库检索或启用多模型选型推理）` : "缺失立创商城 C 编号且属于自定义符号/通用接插件，已安全跳过并保留人工确认"
+          reason: rep.lcscId ? `未能在当前网络环境下查到编号 ${rep.lcscId}（请确认嘉立创扩展已开启“允许外部交互”权限以实时查询立创商城全量芯片库）` : "缺失立创商城 C 编号且未匹配芯片型号，已安全跳过"
         });
         continue;
       }
@@ -2011,11 +2644,41 @@
       if (originalCircuitWarning) {
         safetyAlertsTriggered += 1;
       }
-      const rawCandidates = getCandidatesByFunctionalGroup(
-        functionalGroup,
-        rep.lcscId || matchedProfile?.lcscId,
-        matchedProfile?.mpn
-      );
+      const candidateMap = /* @__PURE__ */ new Map();
+      const excludeCode = (rep.lcscId || matchedProfile?.lcscId || "").toUpperCase();
+      const excludeMpn = (matchedProfile?.mpn || rep.partName).toLowerCase();
+      if (curatedProfile) {
+        for (const c of getCandidatesByFunctionalGroup(
+          curatedProfile.functionalGroup,
+          excludeCode,
+          curatedProfile.mpn
+        )) {
+          if (c.lcscId.toUpperCase() !== excludeCode && c.mpn.toLowerCase() !== excludeMpn) {
+            candidateMap.set(c.lcscId.toUpperCase(), c);
+          }
+        }
+      }
+      if (liveBundle?.peerCandidates) {
+        for (const liveCand of liveBundle.peerCandidates) {
+          const codeKey = liveCand.lcscId.toUpperCase();
+          if (codeKey === excludeCode || liveCand.mpn.toLowerCase() === excludeMpn) {
+            continue;
+          }
+          const existingCurated = candidateMap.get(codeKey);
+          if (existingCurated) {
+            candidateMap.set(codeKey, {
+              ...existingCurated,
+              unitPriceRmb: liveCand.unitPriceRmb || existingCurated.unitPriceRmb,
+              bulkPriceRmb: liveCand.bulkPriceRmb || existingCurated.bulkPriceRmb,
+              stockCount: liveCand.stockCount,
+              catalogName: liveCand.catalogName || existingCurated.catalogName
+            });
+          } else {
+            candidateMap.set(codeKey, liveCand);
+          }
+        }
+      }
+      const rawCandidates = [...candidateMap.values()];
       const evaluatedAlternatives = rawCandidates.map(
         (cand) => evaluateAlternativeForComponent({
           sourceInstance: rep,
@@ -2068,6 +2731,8 @@
         isCostAssassin,
         originalCircuitWarning,
         estimatedOriginalUnitPriceRmb: sourceUnitPrice,
+        originalStockCount: liveSrc?.stockCount,
+        catalogName: liveSrc?.catalogName,
         originalSmtTier: sourceSmtTier,
         alternatives: evaluatedAlternatives
       });
@@ -2112,6 +2777,7 @@
     "src/core/cost-engine.ts"() {
       "use strict";
       init_knowledge_base();
+      init_live_lcsc_client();
       JLCPCB_EXTENDED_PART_FEE_RMB = 20;
     }
   });
@@ -2143,6 +2809,7 @@
       init_circuit_context();
       init_cost_engine();
       init_knowledge_base();
+      init_live_lcsc_client();
       init_types();
       function getEdaHost() {
         const w = window;
@@ -2177,39 +2844,181 @@
       function escapeHtml(raw) {
         return String(raw || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
       }
+      function createHostLcscRequester() {
+        const host = getEdaHost();
+        if (host?.sys_ClientUrl?.request) {
+          return async (url, bodyObj) => {
+            const resp = await host.sys_ClientUrl.request(
+              url,
+              "POST",
+              JSON.stringify(bodyObj),
+              { headers: { "Content-Type": "application/json" } }
+            );
+            if (!resp.ok) {
+              throw new Error(`HTTP ${resp.status}`);
+            }
+            return await resp.json();
+          };
+        }
+        if (!host && typeof fetch === "function") {
+          return async (url, bodyObj) => {
+            const resp = await fetch(url, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(bodyObj)
+            });
+            if (!resp.ok) {
+              throw new Error(`HTTP ${resp.status}`);
+            }
+            return await resp.json();
+          };
+        }
+        return void 0;
+      }
+      async function fallbackLookupViaEdaLibDevice(host, comp) {
+        if (!host.lib_Device) {
+          return { peerCandidates: [], externalPermissionBlocked: true };
+        }
+        try {
+          let srcDevice;
+          if (comp.lcscId && host.lib_Device.getByLcscIds) {
+            const res = await host.lib_Device.getByLcscIds(comp.lcscId);
+            if (res && typeof res === "object") {
+              const obj = res;
+              srcDevice = obj.uuid ? obj : Object.values(obj)[0];
+            }
+          }
+          if (!srcDevice && host.lib_Device.search) {
+            const list = await host.lib_Device.search(comp.lcscId || comp.partName, void 0, void 0, 2, 5, 1);
+            srcDevice = list?.[0];
+          }
+          if (!srcDevice) {
+            return { peerCandidates: [], externalPermissionBlocked: true };
+          }
+          const convertLibItem = (d, groupKey2) => {
+            const props = {};
+            for (const [k, v] of Object.entries(d.otherProperty || {})) {
+              if (v !== void 0 && v !== null) props[k] = String(v);
+            }
+            const lcsc = (d.supplierId || props["Supplier Part"] || "").trim().toUpperCase();
+            if (!lcsc || !/^C\d{3,10}$/.test(lcsc) || /^C99\d{7,}$/.test(lcsc)) {
+              return null;
+            }
+            const mpn = cleanAttrValue(d.manufacturerId) || cleanAttrValue(props["Manufacturer Part"]) || cleanAttrValue(d.name) || lcsc;
+            const brand = cleanAttrValue(d.manufacturer) || cleanAttrValue(props["Manufacturer"]) || "立创综合库";
+            const pkg = cleanAttrValue(props["Supplier Footprint"]) || cleanAttrValue(d.footprint?.name) || cleanAttrValue(d.footprintName) || "-";
+            const tier = normalizeLcscSmtTier(props["JLCPCB Part Class"]);
+            const clsText = Array.isArray(d.classification) ? d.classification.join("/") : "";
+            const combinedDesc = `${cleanAttrValue(props["LCSC Part Name"]) || ""} ${d.description || ""}`.trim();
+            const voltCand = cleanAttrValue(props["Voltage - Supply"]) || cleanAttrValue(props["Voltage - Input (Max)"]) || cleanAttrValue(props["Vcm - Common Mode Voltage"]) || cleanAttrValue(props["Single Supply"]) || cleanAttrValue(props["Drain to Source Voltage (Vdss)"]) || cleanAttrValue(props["Voltage Rating (Max)"]) || combinedDesc;
+            const vParsed = parseVoltageSpecRange(voltCand);
+            const currCand = cleanAttrValue(props["Output Current"]) || cleanAttrValue(props["Peak Current"]) || cleanAttrValue(props["Current Rating"]) || combinedDesc;
+            const cParsed = parseCurrentSpec(currCand);
+            const paramHighlights = extractStructuredParamHighlights({
+              attrs: props,
+              nameAndDesc: combinedDesc,
+              voltDisplay: vParsed.display,
+              currDisplay: cParsed.display,
+              packageName: pkg
+            });
+            return {
+              mpn,
+              brand,
+              lcscId: lcsc,
+              category: mapCatalogNameToCategory(clsText || combinedDesc, mpn),
+              functionalGroup: groupKey2,
+              packageName: pkg,
+              smtTier: tier,
+              unitPriceRmb: 0,
+              bulkPriceRmb: 0,
+              catalogName: Array.isArray(d.classification) ? String(d.classification[d.classification.length - 1] || "") : void 0,
+              isLiveFromLcsc: true,
+              specs: {
+                minVinV: vParsed.minV,
+                maxVinV: vParsed.maxV,
+                maxCurrentA: cParsed.amp,
+                keyParamSummary: paramHighlights.map((p) => `${p.label}: ${p.value}`).join(" | ") || combinedDesc || mpn,
+                paramHighlights
+              },
+              fitScenarioSummary: cleanAttrValue(props["Features"]) || combinedDesc || "嘉立创官方综合库同分类器件",
+              schematicChangeGuide: `封装 ${pkg}（开启插件“外部交互”权限后可同步显示实时人民币单价与现货库存）`
+            };
+          };
+          const groupKey = "eda_lib_peer_group";
+          const sourceProfile = convertLibItem(srcDevice, groupKey) || void 0;
+          const srcProps = srcDevice.otherProperty || {};
+          const kw = cleanAttrValue(srcProps["Function"]) || cleanAttrValue(srcProps["Type"]) || cleanAttrValue(srcProps["LCSC Part Name"])?.split(/\s+/)[0] || "";
+          const rawPeers = await host.lib_Device.search?.(kw, void 0, srcDevice.classification, 2, 15, 1) || [];
+          const peers = [];
+          const excludeCode = (comp.lcscId || sourceProfile?.lcscId || "").toUpperCase();
+          for (const rp of rawPeers) {
+            const converted = convertLibItem(rp, groupKey);
+            if (converted && converted.lcscId !== excludeCode) {
+              peers.push(converted);
+            }
+          }
+          peers.sort((a, b) => {
+            const af = a.smtTier === "basic" || a.smtTier === "preferred" ? 0 : 1;
+            const bf = b.smtTier === "basic" || b.smtTier === "preferred" ? 0 : 1;
+            return af - bf;
+          });
+          return {
+            sourceProfile,
+            peerCandidates: peers.slice(0, 10),
+            externalPermissionBlocked: true
+          };
+        } catch {
+          return { peerCandidates: [], externalPermissionBlocked: true };
+        }
+      }
+      async function resolveLiveBundlesInPanel(instances, onlyChips) {
+        const host = getEdaHost();
+        const requester = createHostLcscRequester();
+        const permBanner = document.getElementById("perm-hint-banner");
+        if (requester) {
+          const res = await fetchLiveBundlesForComponents(instances, requester, onlyChips);
+          if (!res.externalPermissionBlocked && res.bundlesByGroupKey.size > 0) {
+            if (permBanner) permBanner.style.display = "none";
+            return res.bundlesByGroupKey;
+          }
+          if (res.externalPermissionBlocked && host) {
+            if (permBanner) permBanner.style.display = "block";
+            const fallbackMap = /* @__PURE__ */ new Map();
+            for (const inst of instances) {
+              if (onlyChips && !isChipOrPowerSemiconductor(inst)) continue;
+              const key = (inst.lcscId || inst.partName).trim().toUpperCase();
+              if (!key || fallbackMap.has(key)) continue;
+              fallbackMap.set(key, await fallbackLookupViaEdaLibDevice(host, inst));
+            }
+            return fallbackMap;
+          }
+        }
+        return /* @__PURE__ */ new Map();
+      }
       async function convertEdaPrimitiveToInstance(host, prim) {
         const primitiveId = prim.getState_PrimitiveId?.() || "";
         const designator = (prim.getState_Designator?.() || "").trim();
         const otherProps = prim.getState_OtherProperty?.() || {};
-        const rawName = (prim.getState_ManufacturerId?.() || prim.getState_Name?.() || String(otherProps["Manufacturer Part"] || otherProps["LCSC Part Name"] || "")).trim();
+        const value = cleanAttrValue(otherProps["Value"]);
+        const rawName = (cleanAttrValue(prim.getState_ManufacturerId?.()) || cleanAttrValue(otherProps["Manufacturer Part"]) || cleanAttrValue(prim.getState_Name?.()) || value || cleanAttrValue(otherProps["LCSC Part Name"]) || "").trim();
         if (!designator && !rawName) {
           return null;
         }
-        const rawSupplier = (prim.getState_SupplierId?.() || String(otherProps["Supplier Part"] || otherProps["LCSC Part"] || "")).trim();
+        const rawSupplier = (cleanAttrValue(prim.getState_SupplierId?.()) || cleanAttrValue(otherProps["Supplier Part"]) || cleanAttrValue(otherProps["LCSC Part"]) || "").trim();
         const lcscMatch = rawSupplier.match(/\b(C\d{3,10})\b/i);
         const lcscId = lcscMatch ? lcscMatch[1].toUpperCase() : void 0;
         const rawFp = prim.getState_Footprint?.();
-        let footprint;
-        if (typeof rawFp === "string") {
-          footprint = rawFp;
-        } else if (rawFp && typeof rawFp === "object") {
-          footprint = String(rawFp.name || rawFp.title || "");
+        let footprint = cleanAttrValue(otherProps["Supplier Footprint"]) || cleanAttrValue(otherProps["Origin Footprint"]);
+        if (!footprint) {
+          if (typeof rawFp === "string") {
+            footprint = cleanAttrValue(rawFp);
+          } else if (rawFp && typeof rawFp === "object") {
+            footprint = cleanAttrValue(rawFp.name || rawFp.title);
+          }
         }
-        if (!footprint && typeof otherProps["Origin Footprint"] === "string") {
-          footprint = otherProps["Origin Footprint"];
-        }
-        const value = typeof otherProps["Value"] === "string" ? otherProps["Value"] : void 0;
-        let declaredSmtTier;
-        const partClass = String(
-          otherProps["JLCPCB Part Class"] || otherProps["LCSC Part Class"] || ""
-        ).toLowerCase();
-        if (partClass.includes("basic") || partClass.includes("基础")) {
-          declaredSmtTier = "basic";
-        } else if (partClass.includes("prefer") || partClass.includes("优选")) {
-          declaredSmtTier = "preferred";
-        } else if (partClass.includes("extend") || partClass.includes("扩展")) {
-          declaredSmtTier = "extended";
-        }
+        const declaredSmtTier = normalizeLcscSmtTier(
+          String(otherProps["JLCPCB Part Class"] || otherProps["LCSC Part Class"] || "")
+        );
         const pins = [];
         if (primitiveId && host.sch_PrimitiveComponent?.getAllPinsByPrimitiveId) {
           try {
@@ -2227,7 +3036,7 @@
           } catch {
           }
         }
-        const partName = rawName || value || designator;
+        const partName = rawName || designator;
         const context = inferSingleComponentContext(partName, pins);
         return {
           primitiveId,
@@ -2237,8 +3046,8 @@
           value,
           footprint,
           lcscId,
-          manufacturer: prim.getState_Manufacturer?.(),
-          declaredSmtTier,
+          manufacturer: cleanAttrValue(prim.getState_Manufacturer?.()),
+          declaredSmtTier: declaredSmtTier !== "unknown" ? declaredSmtTier : void 0,
           pins,
           context
         };
@@ -2247,17 +3056,42 @@
       var lastSelectedSignature = "";
       var currentBoardCount = 5;
       var includeSmtFee = true;
+      var onlyChipsMode = true;
       function getManualVoltageOverrides() {
         const vinVal = document.getElementById("sim-vin")?.value || "";
-        const voutVal = document.getElementById("sim-vout")?.value || "";
         const logicVal = document.getElementById("sim-logic")?.value || "";
         const batEl = document.getElementById("sim-battery");
         return {
           vin: vinVal ? Number(vinVal) : void 0,
-          vout: voutVal ? Number(voutVal) : void 0,
           logic: logicVal ? Number(logicVal) : void 0,
           battery: Boolean(batEl?.checked)
         };
+      }
+      function renderSpecPillsBar(profile, isSource = false) {
+        if (!profile) return "";
+        const pills = getStructuredHighlightsForProfile(profile);
+        const items = pills.map(
+          (p) => `<span class="spec-pill ${isSource ? "spec-pill-src" : ""}"><em>${escapeHtml(p.label)}:</em> <strong>${escapeHtml(p.value)}</strong></span>`
+        );
+        if (profile.packageName && profile.packageName !== "-") {
+          items.push(
+            `<span class="spec-pill ${isSource ? "spec-pill-src" : ""}"><em>封装:</em> <strong>${escapeHtml(profile.packageName)}</strong></span>`
+          );
+        }
+        if (profile.stockCount !== void 0) {
+          const lowStock = profile.stockCount < 20;
+          items.push(
+            `<span class="spec-pill ${lowStock ? "spec-pill-lowstock" : isSource ? "spec-pill-src" : ""}"><em>现货:</em> <strong>${profile.stockCount}${lowStock ? " ⚠️告急" : ""}</strong></span>`
+          );
+        }
+        if (items.length === 0) return "";
+        return `<div class="spec-pills-wrap">${items.join("")}</div>`;
+      }
+      function formatTierChip(tier) {
+        if (tier === "basic") return `<span class="chip chip-basic">基础库·免换料费</span>`;
+        if (tier === "preferred") return `<span class="chip chip-pref">优选库·免换料费</span>`;
+        if (tier === "extended") return `<span class="chip chip-ext">扩展库 +¥20</span>`;
+        return `<span class="chip chip-unk">标准商城件</span>`;
       }
       function renderReportToPanel(report, modeTitle) {
         const summaryBox = document.getElementById("kpi-summary");
@@ -2269,7 +3103,7 @@
       <div class="summary-title">${escapeHtml(modeTitle)} · ${report.boardCount}片核算 ${report.includeSmtChangeoverFee ? "(含扩展库¥20换料费)" : "(纯物料)"}</div>
       <div class="kpi-row">
         <div class="kpi-box">
-          <div class="k-lbl">当前预估总价</div>
+          <div class="k-lbl">当前芯片预估总价</div>
           <div class="k-val">¥${s.originalTotalCostRmb.toFixed(2)}</div>
         </div>
         <div class="kpi-box">
@@ -2283,11 +3117,9 @@
       </div>
     `;
         }
-        if (!listBox) {
-          return;
-        }
+        if (!listBox) return;
         if (report.items.length === 0 && report.unmappedItems.length === 0) {
-          listBox.innerHTML = `<div class="empty-tip">未检出可比对元器件。请在原理图点选芯片、点击上方【全图体检】或在搜索框输入型号（如 TPS5430、LM2596、DRV8833、IRF540N）。</div>`;
+          listBox.innerHTML = `<div class="empty-tip">未找到芯片或功率器件。请在原理图点击芯片、点上方【全图芯片体检】或在搜索框输入任意芯片型号/立创C编号。</div>`;
           return;
         }
         const htmlParts = [];
@@ -2300,7 +3132,7 @@
           ).join("");
           htmlParts.push(`
       <div class="part-card unmapped-card">
-        <div class="card-head">ℹ️ 未映射 / 自定义器件安全跳过 (${report.unmappedItems.length} 种)</div>
+        <div class="card-head">ℹ️ 未绑定立创编号的自定义器件 (${report.unmappedItems.length} 种)</div>
         ${unmappedRows}
       </div>
     `);
@@ -2308,32 +3140,23 @@
         listBox.innerHTML = htmlParts.join("\n");
         listBox.querySelectorAll(".btn-place-part").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const lcsc = btn.dataset.lcsc || "";
-            const mpn = btn.dataset.mpn || "";
-            void placePartOntoSchematic(lcsc, mpn);
+            void placePartOntoSchematic(btn.dataset.lcsc || "", btn.dataset.mpn || "");
           });
         });
         listBox.querySelectorAll(".btn-locate-prim").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const primId = btn.dataset.primId || "";
-            void locatePrimitiveOnCanvas(primId);
+            void locatePrimitiveOnCanvas(btn.dataset.primId || "");
           });
         });
-      }
-      function formatTierChip(tier) {
-        if (tier === "basic") return `<span class="chip chip-basic">基础库·免换料费</span>`;
-        if (tier === "preferred") return `<span class="chip chip-pref">优选库·免换料费</span>`;
-        if (tier === "extended") return `<span class="chip chip-ext">扩展库 +¥20</span>`;
-        return `<span class="chip chip-unk">未标库别</span>`;
       }
       function renderSingleItemCard(item, boardCount, inEdaHost) {
         const rep = item.sourceInstance;
         const ctxBadges = [];
         if (rep.context.detectedInputVoltageV !== void 0) {
-          ctxBadges.push(`输入 Vin=${rep.context.detectedInputVoltageV}V`);
+          ctxBadges.push(`电路输入 Vin=${rep.context.detectedInputVoltageV}V`);
         }
         if (rep.context.detectedOutputVoltageV !== void 0) {
-          ctxBadges.push(`输出 Vout=${rep.context.detectedOutputVoltageV}V`);
+          ctxBadges.push(`目标输出 Vout=${rep.context.detectedOutputVoltageV}V`);
         }
         if (rep.context.detectedControlLogicV !== void 0) {
           ctxBadges.push(`控制电平=${rep.context.detectedControlLogicV}V`);
@@ -2341,14 +3164,23 @@
         if (rep.context.isBatteryPowered) {
           ctxBadges.push(`🔋 电池供电`);
         }
-        const locateBtn = inEdaHost && rep.primitiveId && !rep.primitiveId.startsWith("sim_") ? `<button class="btn-mini btn-locate-prim" data-prim-id="${escapeHtml(rep.primitiveId)}" title="在原理图中选中定位该器件">定位</button>` : "";
-        const warnBox = item.originalCircuitWarning ? `<div class="orig-hazard">⚠️ <strong>原电路隐患：</strong>${escapeHtml(item.originalCircuitWarning)}</div>` : "";
+        const locateBtn = inEdaHost && rep.primitiveId && !rep.primitiveId.startsWith("sim_") ? `<button class="btn-mini btn-locate-prim" data-prim-id="${escapeHtml(rep.primitiveId)}" title="在原理图中高亮定位该芯片">定位</button>` : "";
+        const priceDisplay = item.estimatedOriginalUnitPriceRmb > 0 ? `¥${item.estimatedOriginalUnitPriceRmb.toFixed(2)}` : "待开外部交互查价";
+        const catTitle = item.catalogName || CATEGORY_LABELS[item.category];
+        const srcSpecBar = renderSpecPillsBar(item.matchedSourceProfile, true);
+        const warnBox = item.originalCircuitWarning ? `<div class="orig-hazard">⚠️ <strong>原芯片预警：</strong>${escapeHtml(item.originalCircuitWarning)}</div>` : "";
         const altCards = item.alternatives.map((alt) => {
           const c = alt.candidate;
           const statusCls = alt.safetyStatus === "danger" ? "alt-danger" : alt.safetyStatus === "warning" ? "alt-warning" : "alt-safe";
-          const statusText = alt.safetyStatus === "danger" ? "🔴 禁替防烧板" : alt.safetyStatus === "warning" ? "🟡 注意边界" : "🟢 安全适用";
-          const diffText = alt.difficulty === "pin_to_pin" ? "Pin-to-Pin 直替" : alt.difficulty === "minor_passive_tweak" ? "同封装调外围" : "局部重绘电路";
-          const saveBadge = alt.safetyStatus === "danger" ? `<span class="save-danger">参数越界禁替</span>` : `<span class="save-good">${boardCount}片综合省 ¥${alt.totalEstimatedSavingRmb.toFixed(2)}</span>`;
+          const statusText = alt.safetyStatus === "danger" ? "🔴 禁替防烧板" : alt.safetyStatus === "warning" ? "🟡 注意参数边界" : "🟢 电气适用";
+          const diffText = alt.difficulty === "pin_to_pin" ? "Pin-to-Pin 直替" : alt.difficulty === "minor_passive_tweak" ? "同封装核对引脚" : "异封装核对引脚";
+          const candPriceText = c.unitPriceRmb > 0 ? `单价 <strong>¥${c.unitPriceRmb.toFixed(2)}</strong> <small>(百片¥${c.bulkPriceRmb.toFixed(2)})</small>` : `立创综合库同类芯片`;
+          let saveBadge = "";
+          if (alt.safetyStatus === "danger") {
+            saveBadge = `<span class="save-danger">参数越界禁替</span>`;
+          } else if (c.unitPriceRmb > 0 && item.estimatedOriginalUnitPriceRmb > 0) {
+            saveBadge = alt.totalEstimatedSavingRmb >= 0 ? `<span class="save-good">${boardCount}片省 ¥${alt.totalEstimatedSavingRmb.toFixed(2)}</span>` : `<span class="save-neutral">差额 ¥${Math.abs(alt.totalEstimatedSavingRmb).toFixed(2)}</span>`;
+          }
           const placeActionBtn = alt.safetyStatus === "danger" ? `<button class="btn-place-disabled" disabled>已拦截防烧板</button>` : `<button class="btn-place-part" data-lcsc="${escapeHtml(c.lcscId)}" data-mpn="${escapeHtml(c.mpn)}">${inEdaHost ? "🎯 放置到原理图" : `复制编号 ${escapeHtml(c.lcscId)}`}</button>`;
           return `
         <div class="alt-item ${statusCls}">
@@ -2357,18 +3189,18 @@
               <span class="status-pill pill-${alt.safetyStatus}">${statusText}</span>
               <strong class="alt-mpn">${escapeHtml(c.mpn)}</strong>
               <span class="alt-lcsc">${escapeHtml(c.lcscId)}</span>
+              ${c.isLiveFromLcsc ? '<span class="live-tag">商城实时</span>' : '<span class="curated-tag">精选平替</span>'}
             </div>
             <div>${saveBadge}</div>
           </div>
           <div class="alt-price-bar">
-            <span>单价 <strong>¥${c.unitPriceRmb.toFixed(2)}</strong> <small>(百片¥${c.bulkPriceRmb.toFixed(2)})</small></span>
+            <span>${candPriceText}</span>
             <span>${formatTierChip(c.smtTier)}</span>
-            <span class="chip chip-diff">${diffText} · ${escapeHtml(c.packageName)}</span>
+            <span class="chip chip-diff">${diffText}</span>
           </div>
-          <div class="alt-params">📐 <strong>规格比对：</strong>${escapeHtml(c.specs.keyParamSummary)}</div>
-          <div class="alt-reason">🛡️ <strong>电路核验：</strong>${escapeHtml(alt.safetyReason)}</div>
-          <div class="alt-fit">💡 <strong>适用场景：</strong>${escapeHtml(c.fitScenarioSummary)}</div>
-          <div class="alt-guide">🔧 <strong>替换指引：</strong>${escapeHtml(c.schematicChangeGuide)}</div>
+          ${renderSpecPillsBar(c, false)}
+          <div class="alt-reason">🛡️ <strong>参比核验：</strong>${escapeHtml(alt.safetyReason)}</div>
+          <div class="alt-fit">💡 <strong>功能说明：</strong>${escapeHtml(c.fitScenarioSummary)}</div>
           <div class="alt-actions">
             <span class="brand-lbl">${escapeHtml(c.brand)}</span>
             ${placeActionBtn}
@@ -2385,29 +3217,28 @@
           ${locateBtn}
         </div>
         <div class="head-right">
-          ¥${item.estimatedOriginalUnitPriceRmb.toFixed(2)} ×${item.quantityPerBoard} ${formatTierChip(item.originalSmtTier)}
+          <strong>${priceDisplay}</strong> ×${item.quantityPerBoard} ${formatTierChip(item.originalSmtTier)}
         </div>
       </div>
       <div class="sub-meta">
-        <span>${escapeHtml(CATEGORY_LABELS[item.category])}</span>
-        ${rep.lcscId ? `<span>立创 ${escapeHtml(rep.lcscId)}</span>` : ""}
+        <span class="cat-badge">${escapeHtml(catTitle)}</span>
+        ${rep.lcscId ? `<span>立创 <strong>${escapeHtml(rep.lcscId)}</strong></span>` : ""}
         ${ctxBadges.map((b) => `<span class="ctx-pill">${escapeHtml(b)}</span>`).join("")}
       </div>
+      ${srcSpecBar}
       ${warnBox}
       <div class="alt-list">
-        ${altCards || '<div class="already-best">✅ 当前选型已是该品类高性价比型号</div>'}
+        ${altCards || '<div class="already-best">✅ 当前芯片在同分类在售现货中已处于极高性价比档位</div>'}
       </div>
     </div>
   `;
       }
       async function locatePrimitiveOnCanvas(primitiveId) {
         const host = getEdaHost();
-        if (!host?.sch_SelectControl?.doSelectPrimitives || !primitiveId) {
-          return;
-        }
+        if (!host?.sch_SelectControl?.doSelectPrimitives || !primitiveId) return;
         try {
           await host.sch_SelectControl.doSelectPrimitives([primitiveId]);
-          showToast(`已在原理图中高亮选中器件`);
+          showToast("已在原理图中高亮选中该器件");
         } catch (err) {
           showToast(`定位失败: ${err.message}`);
         }
@@ -2417,15 +3248,15 @@
         if (!host?.lib_Device || !host?.sch_PrimitiveComponent?.placeComponentWithMouse) {
           try {
             await navigator.clipboard.writeText(lcscId);
-            showToast(`已复制立创商城编号 ${lcscId} (${mpn})！在嘉立创 EDA 插件内点击可直接跟随鼠标放置到画布`);
+            showToast(`已复制立创商城编号 ${lcscId} (${mpn})！`);
           } catch {
             showToast(`推荐型号: ${mpn} (${lcscId})`);
           }
           return;
         }
-        showToast(`正在从嘉立创系统库检索 ${mpn} (${lcscId})...`);
+        showToast(`正在从嘉立创综合库调取 ${mpn} (${lcscId})...`);
         try {
-          let targetDevice = void 0;
+          let targetDevice;
           if (host.lib_Device.searchByProperties) {
             const exactList = await host.lib_Device.searchByProperties(
               { supplierId: lcscId },
@@ -2442,8 +3273,8 @@
           if (!targetDevice && host.lib_Device.getByLcscIds) {
             const byId = await host.lib_Device.getByLcscIds(lcscId);
             if (byId && typeof byId === "object") {
-              const values = Object.values(byId);
-              targetDevice = values.length > 0 ? values[0] : byId;
+              const obj = byId;
+              targetDevice = obj.uuid ? obj : Object.values(obj)[0];
             }
           }
           if (!targetDevice && host.lib_Device.search) {
@@ -2453,33 +3284,46 @@
             }
           }
           if (!targetDevice) {
-            showToast(`未在当前离线/系统库中找到 ${lcscId}，请确认客户端处于半离线或在线模式`);
+            showToast(`未在当前客户端库中找到 ${lcscId}，请确认嘉立创处于在线或半离线模式`);
             return;
           }
           const ok = await host.sch_PrimitiveComponent.placeComponentWithMouse(targetDevice);
           if (ok) {
-            showToast(`✅ ${mpn} (${lcscId}) 已吸附到鼠标！请移动至原理图画布点击左键放置`);
+            showToast(`✅ ${mpn} (${lcscId}) 已吸附到鼠标！移到原理图画布左键点击即可放置`);
           } else {
-            showToast(`未能启动鼠标放置，请确认当前处于原理图图页编辑窗口`);
+            showToast("请先切换到一张打开的原理图图页窗口再执行放置");
           }
         } catch (err) {
           showToast(`放置器件异常: ${err.message}`);
         }
       }
+      function applyUiOverrides(instances) {
+        const ov = getManualVoltageOverrides();
+        for (const inst of instances) {
+          if (ov.vin !== void 0) {
+            inst.context.detectedInputVoltageV = ov.vin;
+            inst.context.evidenceNotes.push(`面板设定电压 Vin=${ov.vin}V`);
+          }
+          if (ov.logic !== void 0) {
+            inst.context.detectedControlLogicV = ov.logic;
+            inst.context.evidenceNotes.push(`面板设定控制电平=${ov.logic}V`);
+          }
+          if (ov.battery) {
+            inst.context.isBatteryPowered = true;
+            inst.context.evidenceNotes.push("电池低功耗待机场景");
+          }
+        }
+      }
       async function runAnalyzeSelectedInHost(silentIfEmpty = false) {
         const host = getEdaHost();
         if (!host?.sch_SelectControl?.getAllSelectedPrimitives) {
-          if (!silentIfEmpty) {
-            showToast("当前处于独立预览模式，请在搜索栏或品类选择器中体验比对");
-          }
+          if (!silentIfEmpty) showToast("当前为独立预览模式，可在上方搜索框输入任意立创商城芯片体验");
           return;
         }
         try {
           const selected = await host.sch_SelectControl.getAllSelectedPrimitives();
           if (!Array.isArray(selected) || selected.length === 0) {
-            if (!silentIfEmpty) {
-              showToast("请先在原理图画布上点选一个或多个元器件");
-            }
+            if (!silentIfEmpty) showToast("请先在原理图画布上点选一颗芯片");
             return;
           }
           const sig = selected.map((p) => p.getState_PrimitiveId?.() || "").sort().join(",");
@@ -2491,15 +3335,13 @@
           const allInstances = [];
           for (const p of allPrims) {
             const inst = await convertEdaPrimitiveToInstance(host, p);
-            if (inst) {
-              allInstances.push(inst);
-            }
+            if (inst) allInstances.push(inst);
           }
           enrichCrossComponentContext(allInstances);
           const selectedIdSet = new Set(
             selected.map((p) => p.getState_PrimitiveId?.() || "").filter(Boolean)
           );
-          let targetInstances = allInstances.filter((inst) => selectedIdSet.has(inst.primitiveId));
+          const targetInstances = allInstances.filter((inst) => selectedIdSet.has(inst.primitiveId));
           if (targetInstances.length === 0) {
             for (const p of selected) {
               const inst = await convertEdaPrimitiveToInstance(host, p);
@@ -2507,74 +3349,109 @@
             }
           }
           applyUiOverrides(targetInstances);
+          const liveBundles = await resolveLiveBundlesInPanel(targetInstances, false);
           const report = analyzeProjectComponents(targetInstances, {
             boardCount: currentBoardCount,
             includeSmtChangeoverFee: includeSmtFee,
-            projectName: "当前选中器件",
+            onlyChipsAndPower: false,
+            liveBundles,
+            projectName: "画布选中器件",
             projectSource: "eda-selection"
           });
-          renderReportToPanel(report, `画布选中器件 (${targetInstances.length} 颗)`);
+          renderReportToPanel(report, `选中芯片实时比对 (${targetInstances.length} 颗)`);
         } catch (err) {
           if (!silentIfEmpty) {
-            showToast(`读取选中器件失败: ${err.message}`);
+            showToast(`读取选中芯片失败: ${err.message}`);
           }
         }
       }
       async function runScanAllInHost() {
         const host = getEdaHost();
         if (!host?.sch_PrimitiveComponent?.getAll) {
-          loadPresetDemoBoard("case1");
+          loadPresetDemoBoard("case2_24v");
           return;
         }
-        showToast("正在扫描当前原理图全部器件与供电网络...");
+        const listBox = document.getElementById("results-container");
+        if (listBox) {
+          listBox.innerHTML = `<div class="empty-tip">⏳ 正在读取原理图芯片并实时检索立创商城同类芯片价格、库存与电压电流参数...</div>`;
+        }
         try {
           const allPrims = await host.sch_PrimitiveComponent.getAll("part");
           const instances = [];
           for (const p of allPrims || []) {
             const inst = await convertEdaPrimitiveToInstance(host, p);
-            if (inst) {
-              instances.push(inst);
-            }
+            if (inst) instances.push(inst);
           }
           enrichCrossComponentContext(instances);
           applyUiOverrides(instances);
+          const liveBundles = await resolveLiveBundlesInPanel(instances, onlyChipsMode);
           const report = analyzeProjectComponents(instances, {
             boardCount: currentBoardCount,
             includeSmtChangeoverFee: includeSmtFee,
+            onlyChipsAndPower: onlyChipsMode,
+            liveBundles,
             projectName: "当前原理图全图",
             projectSource: "eda-active-sheet"
           });
-          renderReportToPanel(report, `全图成本与防烧板体检 (${instances.length} 颗)`);
+          renderReportToPanel(
+            report,
+            onlyChipsMode ? `全图芯片实时比价 (${report.summary.totalComponents} 颗核心芯片)` : `全图全器件体检 (${report.summary.totalComponents} 颗)`
+          );
           showToast(
-            `扫描完成：检出 ${report.summary.optimizableLines} 种可优化器件，预计立省 ¥${report.summary.estimatedTotalSavingRmb.toFixed(2)}`
+            `扫描完成：共比对 ${report.items.length} 种芯片，预计立省 ¥${report.summary.estimatedTotalSavingRmb.toFixed(2)}`
           );
         } catch (err) {
           showToast(`全图扫描失败: ${err.message}`);
         }
       }
-      function applyUiOverrides(instances) {
-        const ov = getManualVoltageOverrides();
-        for (const inst of instances) {
-          if (ov.vin !== void 0) {
-            inst.context.detectedInputVoltageV = ov.vin;
-            inst.context.evidenceNotes.push(`面板试算设定输入电压 Vin=${ov.vin}V`);
-          }
-          if (ov.vout !== void 0) {
-            inst.context.detectedOutputVoltageV = ov.vout;
-          }
-          if (ov.logic !== void 0) {
-            inst.context.detectedControlLogicV = ov.logic;
-            inst.context.evidenceNotes.push(`面板试算设定控制电平=${ov.logic}V`);
-          }
-          if (ov.battery) {
-            inst.context.isBatteryPowered = true;
-            inst.context.evidenceNotes.push(`面板设定电池低功耗供电场景`);
-          }
-        }
-      }
       async function runQuickQueryOrCategory(queryText, categoryFilter) {
         const q = queryText.trim();
         const ov = getManualVoltageOverrides();
+        if (q) {
+          const listBox = document.getElementById("results-container");
+          if (listBox) {
+            listBox.innerHTML = `<div class="empty-tip">🔍 正在立创商城检索 "${escapeHtml(q)}" 及其同目录可替代芯片的价格与电压/电流规格...</div>`;
+          }
+          const isLcsc = /^C\d{3,10}$/i.test(q);
+          const queryInst = {
+            primitiveId: "sim_search_1",
+            sheetName: "Search",
+            designator: "选型",
+            partName: q,
+            lcscId: isLcsc ? q.toUpperCase() : void 0,
+            pins: [],
+            context: {
+              detectedInputVoltageV: ov.vin,
+              detectedControlLogicV: ov.logic,
+              isBatteryPowered: ov.battery,
+              evidenceNotes: ov.vin ? [`设定输入电压 Vin=${ov.vin}V`] : []
+            }
+          };
+          const requester = createHostLcscRequester();
+          const host = getEdaHost();
+          const liveBundles = /* @__PURE__ */ new Map();
+          if (requester) {
+            const b = await lookupLiveLcscChipAndPeers(queryInst, requester, 12);
+            if (b.externalPermissionBlocked && host) {
+              const permBanner = document.getElementById("perm-hint-banner");
+              if (permBanner) permBanner.style.display = "block";
+              liveBundles.set(q.toUpperCase(), await fallbackLookupViaEdaLibDevice(host, queryInst));
+            } else if (b.sourceProfile || b.peerCandidates.length > 0) {
+              liveBundles.set(q.toUpperCase(), b);
+            }
+          }
+          const report2 = analyzeProjectComponents([queryInst], {
+            boardCount: currentBoardCount,
+            includeSmtChangeoverFee: includeSmtFee,
+            liveBundles,
+            projectName: `芯片搜索 (${q})`,
+            projectSource: "live-search"
+          });
+          if (report2.items.length > 0) {
+            renderReportToPanel(report2, `芯片选型与同类参比: "${q}"`);
+            return;
+          }
+        }
         let matchedProfiles = PART_PROFILES_DB;
         if (categoryFilter && categoryFilter !== "all") {
           matchedProfiles = matchedProfiles.filter((p) => p.category === categoryFilter);
@@ -2582,32 +3459,23 @@
         if (q) {
           const upper = q.toUpperCase();
           matchedProfiles = matchedProfiles.filter(
-            (p) => p.mpn.toUpperCase().includes(upper) || p.lcscId.toUpperCase().includes(upper) || p.brand.toUpperCase().includes(upper) || p.fitScenarioSummary.toUpperCase().includes(upper) || CATEGORY_LABELS[p.category].toUpperCase().includes(upper)
+            (p) => p.mpn.toUpperCase().includes(upper) || p.lcscId.toUpperCase().includes(upper) || p.fitScenarioSummary.toUpperCase().includes(upper) || CATEGORY_LABELS[p.category].toUpperCase().includes(upper)
           );
         }
         const anchorByGroup = /* @__PURE__ */ new Map();
-        if (q && matchedProfiles.length === 1) {
-          anchorByGroup.set(matchedProfiles[0].functionalGroup, matchedProfiles[0]);
-        } else {
-          for (const p of matchedProfiles) {
-            const cur = anchorByGroup.get(p.functionalGroup);
-            if (!cur || p.unitPriceRmb > cur.unitPriceRmb) {
-              anchorByGroup.set(p.functionalGroup, p);
-            }
+        for (const p of matchedProfiles) {
+          const cur = anchorByGroup.get(p.functionalGroup);
+          if (!cur || p.unitPriceRmb > cur.unitPriceRmb) {
+            anchorByGroup.set(p.functionalGroup, p);
           }
         }
         const simInstances = [];
         let idx = 1;
         for (const anchor of anchorByGroup.values()) {
-          const notes = [];
-          if (ov.vin !== void 0) notes.push(`试算输入电压 Vin=${ov.vin}V`);
-          if (ov.vout !== void 0) notes.push(`试算目标输出 Vout=${ov.vout}V`);
-          if (ov.logic !== void 0) notes.push(`试算控制电平=${ov.logic}V`);
-          if (ov.battery) notes.push(`电池低功耗待机场景`);
           simInstances.push({
             primitiveId: `sim_${idx}`,
             sheetName: "Selector",
-            designator: `选型${idx}`,
+            designator: `品类${idx}`,
             partName: anchor.mpn,
             footprint: anchor.packageName,
             lcscId: anchor.lcscId,
@@ -2615,59 +3483,26 @@
             pins: [],
             context: {
               detectedInputVoltageV: ov.vin,
-              detectedOutputVoltageV: ov.vout,
               detectedControlLogicV: ov.logic,
               isBatteryPowered: ov.battery,
-              evidenceNotes: notes
+              evidenceNotes: ov.vin ? [`试算输入电压 Vin=${ov.vin}V`] : []
             }
           });
           idx += 1;
         }
-        const host = getEdaHost();
-        if (simInstances.length === 0 && q && host?.lib_Device?.search) {
-          try {
-            const libItems = await host.lib_Device.search(q, void 0, void 0, 2, 6, 1);
-            if (Array.isArray(libItems) && libItems.length > 0) {
-              const listBox = document.getElementById("results-container");
-              if (listBox) {
-                listBox.innerHTML = libItems.map(
-                  (d) => `
-              <div class="part-card">
-                <div class="card-head">
-                  <strong>${escapeHtml(d.name || q)}</strong>
-                  <span class="alt-lcsc">${escapeHtml(d.supplierId || "")}</span>
-                </div>
-                <div class="alt-fit">${escapeHtml(d.description || "嘉立创官方综合库实时检索条目")}</div>
-                <div class="alt-actions">
-                  <span>嘉立创系统综合库</span>
-                  ${d.supplierId ? `<button class="btn-place-part" data-lcsc="${escapeHtml(d.supplierId)}" data-mpn="${escapeHtml(d.name || "")}">🎯 放置到原理图</button>` : ""}
-                </div>
-              </div>`
-                ).join("");
-                listBox.querySelectorAll(".btn-place-part").forEach((btn) => {
-                  btn.addEventListener("click", () => {
-                    void placePartOntoSchematic(btn.dataset.lcsc || "", btn.dataset.mpn || "");
-                  });
-                });
-                return;
-              }
-            }
-          } catch {
-          }
-        }
         const report = analyzeProjectComponents(simInstances, {
           boardCount: currentBoardCount,
           includeSmtChangeoverFee: includeSmtFee,
-          projectName: q || CATEGORY_LABELS[categoryFilter] || "全品类选型比价",
-          projectSource: "interactive-selector"
+          projectName: CATEGORY_LABELS[categoryFilter] || "十大品类平替图谱",
+          projectSource: "category-browser"
         });
-        renderReportToPanel(report, q ? `选型搜索: "${q}"` : "品类横向平替比价");
+        renderReportToPanel(report, "十大高频品类价格与参数比对");
       }
       function loadPresetDemoBoard(presetKey) {
         let demoParts = [];
         let title = "";
         if (presetKey === "case2_24v") {
-          title = "样例2：24V工业降压与RS485板（防烧板红灯拦截演示）";
+          title = "样例：24V工业降压与RS485板（电压/电流参比与防烧板拦截）";
           demoParts = [
             {
               primitiveId: "sim_24v_u1",
@@ -2681,7 +3516,7 @@
                 detectedInputVoltageV: 24,
                 detectedOutputVoltageV: 5,
                 isBatteryPowered: false,
-                evidenceNotes: ['输入引脚 VIN 连接网络 "VIN_24V" (24V)', '输出引脚 OUT 连接 "+5V" (5V)']
+                evidenceNotes: ['输入 VIN 连接 "VIN_24V" (24V)', '输出 OUT 连接 "+5V"']
               }
             },
             {
@@ -2695,26 +3530,12 @@
               context: {
                 detectedInputVoltageV: 5,
                 isBatteryPowered: false,
-                evidenceNotes: ['供电引脚 VCC 连接 "+5V"']
-              }
-            },
-            {
-              primitiveId: "sim_24v_u3",
-              sheetName: "Demo24V",
-              designator: "U3",
-              partName: "OPA2333AIDR",
-              footprint: "SOIC-8",
-              lcscId: "C38370",
-              pins: [],
-              context: {
-                detectedInputVoltageV: 5,
-                isBatteryPowered: false,
-                evidenceNotes: ['供电引脚 V+ 连接 "+5V"']
+                evidenceNotes: ['供电 VCC 连接 "+5V"']
               }
             }
           ];
         } else if (presetKey === "case3_mos") {
-          title = "样例3：3.3V STM32直驱IRF540N与半桥驱动板";
+          title = "样例：3.3V STM32直驱IRF540N与无刷半桥驱动板";
           demoParts = [
             {
               primitiveId: "sim_mos_q1",
@@ -2728,7 +3549,7 @@
                 detectedInputVoltageV: 12,
                 detectedControlLogicV: 3.3,
                 isBatteryPowered: false,
-                evidenceNotes: ['跨器件网表追踪：栅极 G 经 "HEATER_PWM_SIG" 由 U1 (STM32F103C8T6, 3.3V IO) 驱动']
+                evidenceNotes: ["跨网表追踪：栅极 G 由 3.3V STM32F103 IO 直驱"]
               }
             },
             {
@@ -2742,26 +3563,12 @@
               context: {
                 detectedInputVoltageV: 12,
                 isBatteryPowered: false,
-                evidenceNotes: ['供电引脚 VCC 连接 "VIN_12V" (12V)']
-              }
-            },
-            {
-              primitiveId: "sim_mos_u3",
-              sheetName: "DemoMos",
-              designator: "U3",
-              partName: "INA199A1DCKR",
-              footprint: "SC-70-6",
-              lcscId: "C77928",
-              pins: [],
-              context: {
-                detectedInputVoltageV: 3.3,
-                isBatteryPowered: false,
-                evidenceNotes: ['供电引脚 VCC 连接 "VCC_3V3" (3.3V)']
+                evidenceNotes: ["供电 VCC=12V"]
               }
             }
           ];
         } else {
-          title = "样例1：12V智能小车电源与双路电机控制板";
+          title = "样例：12V电机控制与传感器板";
           demoParts = [
             {
               primitiveId: "sim_c1_u1",
@@ -2775,35 +3582,21 @@
                 detectedInputVoltageV: 12,
                 detectedOutputVoltageV: 5,
                 isBatteryPowered: false,
-                evidenceNotes: ['输入引脚 VIN 连接 "VIN_12V" (12V)']
+                evidenceNotes: ["输入 VIN=12V"]
               }
             },
             {
               primitiveId: "sim_c1_u3",
               sheetName: "Demo12V",
               designator: "U3",
-              partName: "DRV8833PWPR",
-              footprint: "HTSSOP-16-EP",
-              lcscId: "C50506",
-              pins: [],
-              context: {
-                detectedInputVoltageV: 8.4,
-                isBatteryPowered: false,
-                evidenceNotes: ['电机供电 VM 连接 "2S_BAT" (8.4V)']
-              }
-            },
-            {
-              primitiveId: "sim_c1_u4",
-              sheetName: "Demo12V",
-              designator: "U4",
-              partName: "FT232RL-REEL",
-              footprint: "SSOP-28",
-              lcscId: "C8690",
+              partName: "AS5047P-ATSM",
+              footprint: "TSSOP-14",
+              lcscId: "C962063",
               pins: [],
               context: {
                 detectedInputVoltageV: 5,
                 isBatteryPowered: false,
-                evidenceNotes: ["USB 5V 供电"]
+                evidenceNotes: ["5V 供电磁编码器"]
               }
             }
           ];
@@ -2822,7 +3615,7 @@
         const envBadge = document.getElementById("host-env-badge");
         if (envBadge) {
           if (host) {
-            envBadge.textContent = "🟢 已连接嘉立创 EDA 画布";
+            envBadge.textContent = "🟢 已连接嘉立创 & 立创商城库";
             envBadge.className = "env-badge env-live";
           } else {
             envBadge.textContent = "🖥️ 独立交互沙盒模式";
@@ -2842,6 +3635,7 @@
           }
         }
         document.getElementById("btn-scan-selected")?.addEventListener("click", () => {
+          lastSelectedSignature = "";
           void runAnalyzeSelectedInHost(false);
         });
         document.getElementById("btn-scan-all")?.addEventListener("click", () => {
@@ -2857,15 +3651,29 @@
           if (e.key === "Enter") triggerFilter();
         });
         catSelect?.addEventListener("change", triggerFilter);
-        ["sim-vin", "sim-vout", "sim-logic", "sim-battery", "opt-boards", "opt-smt-fee"].forEach((id) => {
+        [
+          "sim-vin",
+          "sim-logic",
+          "sim-battery",
+          "opt-boards",
+          "opt-smt-fee",
+          "opt-only-chips"
+        ].forEach((id) => {
           document.getElementById(id)?.addEventListener("change", () => {
-            const bVal = Number(document.getElementById("opt-boards")?.value || "5");
+            const bVal = Number(
+              document.getElementById("opt-boards")?.value || "5"
+            );
             currentBoardCount = bVal > 0 ? bVal : 5;
-            includeSmtFee = Boolean(document.getElementById("opt-smt-fee")?.checked);
+            includeSmtFee = Boolean(
+              document.getElementById("opt-smt-fee")?.checked
+            );
+            onlyChipsMode = Boolean(
+              document.getElementById("opt-only-chips")?.checked
+            );
             if (searchInput?.value || catSelect && catSelect.value !== "all") {
               triggerFilter();
             } else if (host) {
-              void runAnalyzeSelectedInHost(true);
+              void runScanAllInHost();
             } else {
               loadPresetDemoBoard("case2_24v");
             }
@@ -2887,7 +3695,7 @@
           if (host && autoFollowChk?.checked) {
             autoFollowTimer = setInterval(() => {
               void runAnalyzeSelectedInHost(true);
-            }, 750);
+            }, 900);
           }
         };
         autoFollowChk?.addEventListener("change", setupAutoFollow);

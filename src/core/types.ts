@@ -147,6 +147,8 @@ export interface PartSpecProfile {
     railToRail?: boolean;
     /** 简明关键参数摘要字符串（供 UI 表格横向一眼比对） */
     keyParamSummary: string;
+    /** 结构化核心参比指标胶囊（如 [{label:"适用电压", value:"4.5V~36V"}, {label:"最大电流", value:"3A"}]） */
+    paramHighlights?: Array<{ label: string; value: string }>;
   };
   /** 适用场景与优势一句话人话总结 */
   fitScenarioSummary: string;
@@ -156,6 +158,16 @@ export interface PartSpecProfile {
   pinCompatibleWith?: string[];
   /** 替换时的外围电路调整指引 */
   schematicChangeGuide: string;
+  /** 立创商城实时现货库存数量（实时检索模式下填充） */
+  stockCount?: number;
+  /** 立创商城二级目录名称（如 "DC-DC电源芯片"、"有刷直流电机驱动芯片"） */
+  catalogName?: string;
+  /** 立创商城二级目录 ID */
+  catalogId?: number;
+  /** 数据手册 PDF 链接 */
+  datasheetUrl?: string;
+  /** 是否来自立创商城全量库实时检索 */
+  isLiveFromLcsc?: boolean;
 }
 
 /** 单个候选平替方案相对于当前原器件的评估结果 */
@@ -196,6 +208,10 @@ export interface ComponentComparisonItem {
   originalCircuitWarning?: string;
   /** 原器件预估单价（元） */
   estimatedOriginalUnitPriceRmb: number;
+  /** 原器件立创商城实时现货库存（若已联网查询） */
+  originalStockCount?: number;
+  /** 原器件所属立创商城类目名称 */
+  catalogName?: string;
   /** 原器件 SMT 库别 */
   originalSmtTier: SmtLibraryTier;
   /** 评估排序后的候选平替列表（包含安全推荐项与被拦截的低耐压警示项） */

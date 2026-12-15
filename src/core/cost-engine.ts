@@ -9,6 +9,10 @@ import {
   matchPassiveRuleGroup,
 } from './knowledge-base';
 import {
+  isChipOrPowerSemiconductor,
+  LiveChipLookupBundle,
+} from './live-lcsc-client';
+import {
   CircuitElectricalContext,
   ComponentCategory,
   ComponentComparisonItem,
@@ -30,6 +34,10 @@ export interface CostAnalysisOptions {
   boardCount?: number;
   /** 是否计入嘉立创 SMT 扩展库换料费（默认 true） */
   includeSmtChangeoverFee?: boolean;
+  /** 是否仅聚焦芯片与功率半导体（跳过排针/端子/零散无源杂项，默认 false 保持全量，插件全图模式默认开启） */
+  onlyChipsAndPower?: boolean;
+  /** 立创商城全量芯片实时检索返回的数据包映射（key 为大写 lcscId 或大写 partName） */
+  liveBundles?: Map<string, LiveChipLookupBundle>;
   /** 工程名称覆盖 */
   projectName?: string;
   /** 工程路径或来源 */
@@ -101,6 +109,13 @@ export function detectOriginalPartHazard(
   ) {
     warnings.push(
       `电池续航刺客：检测到电池网络供电，但 ${profile.mpn} 静态电流高达 ${profile.specs.quiescentCurrentUa}uA (${(profile.specs.quiescentCurrentUa / 1000).toFixed(1)}mA)，待机状态会快速耗尽电池！`,
+    );
+  }
+
+  // 5. 立创商城现货库存告急/断货预警（如现货仅剩个位数）
+  if (profile.stockCount !== undefined && profile.stockCount < 20) {
+    warnings.push(
+      `立创商城库存告急：当前实时现货仅剩 ${profile.stockCount} 颗，存在断货无法贴片/采购风险，强烈建议评估下方高库存替代方案！`,
     );
   }
 
@@ -331,11 +346,14 @@ export function evaluateAlternativeForComponent(params: {
  * 对一组原理图器件实例执行整板 BOM 归并、成本刺客检测、防烧板平替比对与总节省金额精算
  */
 export function analyzeProjectComponents(
-  components: SchematicComponentInstance[],
+  rawComponents: SchematicComponentInstance[],
   options: CostAnalysisOptions = {},
 ): ProjectCostReport {
   const boardCount = Math.max(1, options.boardCount ?? 5);
   const includeSmtChangeoverFee = options.includeSmtChangeoverFee ?? true;
+  const components = options.onlyChipsAndPower
+    ? rawComponents.filter((c) => isChipOrPowerSemiconductor(c))
+    : rawComponents;
 
   // 1. 按 (lcscId || partName + value + footprint) 归并 BOM 行，同时合并最严格的电路电压上下文
   const groupedMap = new Map<
@@ -408,10 +426,19 @@ export function analyzeProjectComponents(
     const rep = group.representative;
     const qty = group.designators.length;
 
-    // 2. 查找知识库或无源规则匹配
+    // 2. 查找内置专家图谱 + 融合立创商城实时芯片全库检索结果
+    const liveKeyA = (rep.lcscId || '').trim().toUpperCase();
+    const liveKeyB = rep.partName.trim().toUpperCase();
+    const liveBundle =
+      (liveKeyA ? options.liveBundles?.get(liveKeyA) : undefined) ||
+      options.liveBundles?.get(liveKeyB);
+    const liveSrc = liveBundle?.sourceProfile;
+
     const byLcsc = findProfileByLcscId(rep.lcscId);
     const byName = !byLcsc ? findProfileByPartName(rep.partName) : undefined;
-    const matchedProfile = byLcsc || byName?.profile;
+    // 若立创商城实时查到了原芯片确切规格与最新实时价格，优先用实时档案展示原芯片真实参数与库存，同时保留内置专家 functionalGroup 以召回跨品牌黄金神芯
+    const curatedProfile = byLcsc || byName?.profile;
+    const matchedProfile = liveSrc || curatedProfile;
 
     let matchConfidence: ComponentComparisonItem['matchConfidence'] = 'unmapped';
     let functionalGroup = '';
@@ -419,7 +446,19 @@ export function analyzeProjectComponents(
     let sourceUnitPrice = 0;
     let sourceSmtTier: SmtLibraryTier = rep.declaredSmtTier || 'unknown';
 
-    if (byLcsc) {
+    if (liveSrc) {
+      matchConfidence = 'exact_lcsc';
+      functionalGroup = curatedProfile?.functionalGroup || liveSrc.functionalGroup;
+      category =
+        curatedProfile && curatedProfile.category !== 'other'
+          ? curatedProfile.category
+          : liveSrc.category;
+      sourceUnitPrice = pickEffectiveUnitPrice(liveSrc, boardCount, qty);
+      sourceSmtTier =
+        liveSrc.smtTier !== 'unknown'
+          ? liveSrc.smtTier
+          : rep.declaredSmtTier || curatedProfile?.smtTier || 'unknown';
+    } else if (byLcsc) {
       matchConfidence = 'exact_lcsc';
       functionalGroup = byLcsc.functionalGroup;
       category = byLcsc.category;
@@ -449,31 +488,64 @@ export function analyzeProjectComponents(
       }
     }
 
-    // 未在确定性图谱中命中的自定义符号/接插件：清晰列入 unmappedItems，绝不捏造假型号或假价格
+    // 未命中任何库且无实时商城数据的纯自定义无编号符号：透明归入 unmappedItems
     if (matchConfidence === 'unmapped') {
       unmappedItems.push({
         designators: group.designators.sort(),
         partName: rep.partName,
         footprint: rep.footprint,
         reason: rep.lcscId
-          ? `商城编号 ${rep.lcscId} 暂不在内置高频比价图谱内（可在插件内联动官方库检索或启用多模型选型推理）`
-          : '缺失立创商城 C 编号且属于自定义符号/通用接插件，已安全跳过并保留人工确认',
+          ? `未能在当前网络环境下查到编号 ${rep.lcscId}（请确认嘉立创扩展已开启“允许外部交互”权限以实时查询立创商城全量芯片库）`
+          : '缺失立创商城 C 编号且未匹配芯片型号，已安全跳过',
       });
       continue;
     }
 
-    // 3. 检测原器件自身电气隐患
+    // 3. 检测原器件自身电气隐患与库存告急预警
     const originalCircuitWarning = detectOriginalPartHazard(matchedProfile, rep.context);
     if (originalCircuitWarning) {
       safetyAlertsTriggered += 1;
     }
 
-    // 4. 获取同功能组所有候选芯片并逐一评估
-    const rawCandidates = getCandidatesByFunctionalGroup(
-      functionalGroup,
-      rep.lcscId || matchedProfile?.lcscId,
-      matchedProfile?.mpn,
-    );
+    // 4. 合并“内置专家黄金平替候选” + “立创商城同二级类目实时在售芯片列表”（按 lcscId 去重）
+    const candidateMap = new Map<string, PartSpecProfile>();
+    const excludeCode = (rep.lcscId || matchedProfile?.lcscId || '').toUpperCase();
+    const excludeMpn = (matchedProfile?.mpn || rep.partName).toLowerCase();
+
+    if (curatedProfile) {
+      for (const c of getCandidatesByFunctionalGroup(
+        curatedProfile.functionalGroup,
+        excludeCode,
+        curatedProfile.mpn,
+      )) {
+        if (c.lcscId.toUpperCase() !== excludeCode && c.mpn.toLowerCase() !== excludeMpn) {
+          candidateMap.set(c.lcscId.toUpperCase(), c);
+        }
+      }
+    }
+    if (liveBundle?.peerCandidates) {
+      for (const liveCand of liveBundle.peerCandidates) {
+        const codeKey = liveCand.lcscId.toUpperCase();
+        if (codeKey === excludeCode || liveCand.mpn.toLowerCase() === excludeMpn) {
+          continue;
+        }
+        const existingCurated = candidateMap.get(codeKey);
+        if (existingCurated) {
+          // 用实时商城最新价格与现货库存刷新内置黄金型号
+          candidateMap.set(codeKey, {
+            ...existingCurated,
+            unitPriceRmb: liveCand.unitPriceRmb || existingCurated.unitPriceRmb,
+            bulkPriceRmb: liveCand.bulkPriceRmb || existingCurated.bulkPriceRmb,
+            stockCount: liveCand.stockCount,
+            catalogName: liveCand.catalogName || existingCurated.catalogName,
+          });
+        } else {
+          candidateMap.set(codeKey, liveCand);
+        }
+      }
+    }
+
+    const rawCandidates = [...candidateMap.values()];
 
     const evaluatedAlternatives = rawCandidates
       .map((cand) =>
@@ -547,6 +619,8 @@ export function analyzeProjectComponents(
       isCostAssassin,
       originalCircuitWarning,
       estimatedOriginalUnitPriceRmb: sourceUnitPrice,
+      originalStockCount: liveSrc?.stockCount,
+      catalogName: liveSrc?.catalogName,
       originalSmtTier: sourceSmtTier,
       alternatives: evaluatedAlternatives,
     });

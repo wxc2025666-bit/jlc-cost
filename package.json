@@ -1,6 +1,6 @@
 {
   "name": "jlc-cost-pilot",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "嘉立创 EDA 实时元器件平替比价与电路适用性防坑助手（EDA 侧边栏插件 + .eprj3 CLI 扫描工具） #嘉立创EDA AI生态热身赛",
   "license": "MIT",
   "type": "commonjs",

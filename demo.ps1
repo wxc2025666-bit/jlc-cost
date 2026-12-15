@@ -23,6 +23,6 @@ node ./dist/src/cli/index.js scan ./examples/case1-motor-power-board.eprj3 --for
 node ./dist/src/cli/index.js scan ./examples/case2-24v-industrial-buck.eprj3 --format html --out ./docs/sample-report-case2-24v.html
 
 Write-Host "`n🎉 演示执行完毕！" -ForegroundColor Cyan
-Write-Host "  • 嘉立创 EDA 插件包: $PSScriptRoot\release\jlc-cost-pilot-v1.0.0.eext"
+Write-Host "  • 嘉立创 EDA 插件包: $PSScriptRoot\release\jlc-cost-pilot-v1.1.0.eext"
 Write-Host "  • 侧边栏交互预览页 : $PSScriptRoot\release\panel-preview.html"
 Write-Host "  • 24V防烧板HTML报告: $PSScriptRoot\docs\sample-report-case2-24v.html`n"

@@ -85,6 +85,16 @@
       cursor: pointer;
       user-select: none;
     }
+    #perm-hint-banner {
+      display: none;
+      background: #fffbeb;
+      border: 1px solid #fde047;
+      color: #92400e;
+      border-radius: 7px;
+      padding: 7px 10px;
+      margin-bottom: 8px;
+      font-size: 11.5px;
+    }
     .control-panel {
       background: var(--card);
       border: 1px solid var(--border);
@@ -188,9 +198,17 @@
       display: flex;
       flex-wrap: wrap;
       gap: 5px;
-      margin: 5px 0 8px;
+      margin: 5px 0 6px;
       font-size: 11px;
       color: var(--muted);
+      align-items: center;
+    }
+    .cat-badge {
+      background: #eef2ff;
+      color: #3730a3;
+      padding: 1px 6px;
+      border-radius: 4px;
+      font-weight: 600;
     }
     .ctx-pill {
       background: #e0f2fe;
@@ -198,6 +216,37 @@
       padding: 1px 6px;
       border-radius: 4px;
       font-weight: 600;
+    }
+    /* 核心“多少伏、多少安”参比胶囊样式 */
+    .spec-pills-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin: 5px 0 7px;
+    }
+    .spec-pill {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      color: #0f172a;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      line-height: 1.3;
+    }
+    .spec-pill em {
+      font-style: normal;
+      color: #64748b;
+      margin-right: 2px;
+    }
+    .spec-pill-src {
+      background: #f8fafc;
+      border-color: #93c5fd;
+      color: #1e3a8a;
+    }
+    .spec-pill-lowstock {
+      background: #fef2f2;
+      border-color: #f87171;
+      color: #b91c1c;
     }
     .orig-hazard {
       background: var(--danger-bg);
@@ -237,14 +286,31 @@
     .pill-danger { background: #fee2e2; color: var(--danger-fg); }
     .alt-mpn { font-size: 13px; }
     .alt-lcsc { font-family: monospace; color: #2563eb; font-weight: 600; margin-left: 4px; }
+    .live-tag {
+      font-size: 10px;
+      background: #dbeafe;
+      color: #1e40af;
+      padding: 0 5px;
+      border-radius: 3px;
+      margin-left: 4px;
+    }
+    .curated-tag {
+      font-size: 10px;
+      background: #fae8ff;
+      color: #86198f;
+      padding: 0 5px;
+      border-radius: 3px;
+      margin-left: 4px;
+    }
     .save-good { color: #15803d; font-weight: 700; font-size: 12px; }
+    .save-neutral { color: #475569; font-size: 11.5px; }
     .save-danger { color: #dc2626; font-weight: 700; font-size: 11.5px; }
     .alt-price-bar {
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
       align-items: center;
-      margin-bottom: 5px;
+      margin-bottom: 4px;
       font-size: 11.5px;
     }
     .chip {
@@ -257,12 +323,11 @@
     .chip-pref { background: #d1fae5; color: #065f46; }
     .chip-ext { background: #ffedd5; color: #9a3412; }
     .chip-unk, .chip-diff { background: #e2e8f0; color: #334155; }
-    .alt-params, .alt-reason, .alt-fit, .alt-guide {
+    .alt-reason, .alt-fit {
       font-size: 11.5px;
       margin-top: 3px;
       color: #1e293b;
     }
-    .alt-guide { color: #475569; }
     .alt-actions {
       display: flex;
       justify-content: space-between;
@@ -309,21 +374,25 @@
 <body>
   <div class="topbar">
     <div class="topbar-row">
-      <div class="brand-title">💰 JLC-CostPilot 选型比价与防烧板</div>
+      <div class="brand-title">💰 JLC-CostPilot 芯片实时比价与参比</div>
       <span id="host-env-badge" class="env-badge env-sandbox">检测环境中...</span>
     </div>
     <div class="action-row">
-      <button id="btn-scan-selected" class="btn-white">🎯 比对选中器件</button>
-      <button id="btn-scan-all" class="btn-glass">📋 全图成本刺客体检</button>
-      <label class="auto-follow-lbl" title="开启后在原理图点击任意芯片，本面板自动同步比对">
+      <button id="btn-scan-selected" class="btn-white">🎯 比对选中芯片</button>
+      <button id="btn-scan-all" class="btn-glass">📋 全图芯片实时体检</button>
+      <label class="auto-follow-lbl" title="开启后在原理图点击任意芯片，本面板自动实时拉取立创商城同类比价">
         <input type="checkbox" id="chk-auto-follow" checked /> 自动跟随点选
       </label>
     </div>
   </div>
 
+  <div id="perm-hint-banner">
+    💡 <strong>开启实时单价与库存提示：</strong>当前已通过免权限综合库为您列举同类芯片与电压/电流规格。前往【扩展管理器】为本插件打开<strong>“允许外部交互”</strong>开关并重开面板，即可同步显示立创商城实时人民币单价与现货库存！
+  </div>
+
   <div class="control-panel">
     <div class="search-row">
-      <select id="category-select" title="按十大高频品类浏览比价">
+      <select id="category-select" title="按十大高频芯片品类浏览">
         <option value="all">全部十大品类</option>
         <option value="dcdc_regulator">1. DC-DC 降压/升压</option>
         <option value="ldo_regulator">2. LDO 线性稳压器</option>
@@ -334,33 +403,35 @@
         <option value="opamp_current_sense">7. 运放 / 电流采样</option>
         <option value="battery_pd_power">8. 锂电 / PD 诱骗</option>
         <option value="smt_passive_diode">9. 基础库阻容二极管</option>
-        <option value="mcu_controller">10. 常用 32 位 MCU</option>
+        <option value="mcu_controller">10. MCU / 编码器芯片</option>
       </select>
-      <input type="text" id="search-input" placeholder="搜型号/功能 (如 TPS5430 / 降压 / IRF540)" />
-      <button id="btn-do-search" class="btn-primary">比价</button>
+      <input type="text" id="search-input" placeholder="搜立创商城任意芯片型号或C编号 (如 DRV8874 / INA240)" />
+      <button id="btn-do-search" class="btn-primary">商城比价</button>
     </div>
 
     <div class="sim-grid">
-      <span>⚡ 电路电压约束:</span>
       <select id="sim-vin" title="设定或覆盖输入电源电压，实时观察防烧板红绿灯拦截">
-        <option value="">自动识别网络</option>
+        <option value="">输入电压: 自动读图</option>
         <option value="5">Vin = 5V (USB)</option>
         <option value="12">Vin = 12V</option>
-        <option value="24">Vin = 24V (工业高压!)</option>
+        <option value="24">Vin = 24V (工业母线)</option>
         <option value="36">Vin = 36V</option>
       </select>
       <select id="sim-logic" title="设定 MCU GPIO 驱动电平">
         <option value="">控制电平: 自动</option>
-        <option value="3.3">3.3V MCU 驱动</option>
-        <option value="5">5.0V 驱动</option>
+        <option value="3.3">3.3V IO</option>
+        <option value="5">5.0V IO</option>
       </select>
-      <select id="opt-boards" title="目标打样/小批量生产片数">
+      <select id="opt-boards" title="目标打样/生产片数">
         <option value="5" selected>5片打样</option>
-        <option value="20">20片小批</option>
+        <option value="20">20片</option>
         <option value="100">100片批量</option>
       </select>
+      <label style="display:flex;align-items:center;gap:2px;cursor:pointer;" title="全图扫描时自动跳过排针端子和普通阻容，只聚焦核心芯片与功率管">
+        <input type="checkbox" id="opt-only-chips" checked /> 仅看芯片
+      </label>
       <label style="display:flex;align-items:center;gap:2px;cursor:pointer;">
-        <input type="checkbox" id="opt-smt-fee" checked /> 含扩展库¥20换料费
+        <input type="checkbox" id="opt-smt-fee" checked /> 含¥20换料费
       </label>
       <label style="display:flex;align-items:center;gap:2px;cursor:pointer;">
         <input type="checkbox" id="sim-battery" /> 电池待机
@@ -368,9 +439,9 @@
     </div>
 
     <div class="preset-bar">
-      <span style="font-size:11px;color:#64748b;">快速演示样例:</span>
-      <button class="btn-preset" data-preset="case2_24v">24V高压防烧板拦截</button>
-      <button class="btn-preset" data-preset="case1">12V小车控制板降本</button>
+      <span style="font-size:11px;color:#64748b;">快速演示:</span>
+      <button class="btn-preset" data-preset="case2_24v">24V高压防烧板</button>
+      <button class="btn-preset" data-preset="case1">12V电机与传感器降本</button>
       <button class="btn-preset" data-preset="case3_mos">3.3V直驱MOS预警</button>
     </div>
   </div>
