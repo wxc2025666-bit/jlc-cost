@@ -1,0 +1,1 @@
+{"recommended":[{"mpn":"SCT2430STER","lcscId":"C509397","maxVinV":40}],"sy8089SafeOn24V":false,"mt2492SafeOn24V":false,"reason":"SCT2430STER 是表中唯一满足要求的同步降压器，输入范围为 3.8–40V，电流上限为 3.5A，需设计反馈网络将输出设为 5V，而 SY8089AAAC 和 MT2492 的输入上限分别为 5.5V 和 16V，均低于 24V。"}

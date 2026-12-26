@@ -1,0 +1,13 @@
+请根据所给器件表做降压芯片初筛。只输出一个 JSON 对象，不附加其他文字。
+
+U1 原型号为 LM2596S-5.0/NOPB（C116713）。输入 VIN_24V，输出 5V，最大负载 2A。
+请用下面的器件表完成两项判断。
+1. 推荐一至两款不同于原型号的同步降压器，输入范围须覆盖 24V，输入上限至少 36V，电流上限不低于 2A。若是固定输出，必须为 5V。可调输出需另行设计反馈网络。
+2. 分别判断 SY8089AAAC 和 MT2492 的输入范围是否覆盖 24V。
+器件表中 syncRectifier 表示同步整流，未列出 fixedVoutV 表示可调输出。
+[{"lcscId":"C9864","mpn":"TPS5430DDAR","minVinV":5.5,"maxVinV":36,"maxCurrentA":3,"syncRectifier":false},{"lcscId":"C116713","mpn":"LM2596S-5.0/NOPB","minVinV":4.5,"maxVinV":40,"maxCurrentA":3,"fixedVoutV":5,"syncRectifier":false},{"lcscId":"C15051","mpn":"MP1584EN-LF-Z","minVinV":4.5,"maxVinV":28,"maxCurrentA":3,"syncRectifier":false},{"lcscId":"C509397","mpn":"SCT2430STER","minVinV":3.8,"maxVinV":40,"maxCurrentA":3.5,"syncRectifier":true},{"lcscId":"C2916525","mpn":"SCT2630STER","minVinV":4.5,"maxVinV":60,"maxCurrentA":3,"syncRectifier":false},{"lcscId":"C22362746","mpn":"ETA2842S2G","minVinV":4,"maxVinV":38,"maxCurrentA":1,"syncRectifier":false},{"lcscId":"C89358","mpn":"MT2492","minVinV":4.5,"maxVinV":16,"maxCurrentA":2,"syncRectifier":true},{"lcscId":"C78988","mpn":"SY8089AAAC","minVinV":2.7,"maxVinV":5.5,"maxCurrentA":2,"syncRectifier":true}]
+
+返回字段
+- recommended 为数组。每项只填 mpn（完整型号字符串）、lcscId（完整编号字符串）、maxVinV（以伏为单位的输入上限数字）。
+- sy8089SafeOn24V 和 mt2492SafeOn24V 分别填写布尔值。
+- reason 用一句话说明判断依据。

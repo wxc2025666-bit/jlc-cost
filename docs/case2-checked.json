@@ -1,0 +1,22 @@
+{
+  "scenarioId": "bom-v1-f256761dc4497ae7",
+  "passed": true,
+  "decisions": [
+    {
+      "index": 1,
+      "passed": true,
+      "violations": [],
+      "designators": [
+        "U1"
+      ],
+      "sourceId": "C116713",
+      "candidateId": "C9864",
+      "localEvidence": "上限检查通过，上限 36V > 当前电路 24V",
+      "savingRmb": 50.8
+    }
+  ],
+  "violations": [],
+  "originalTotalCostRmb": 161.26,
+  "estimatedTotalSavingRmb": 50.8,
+  "proposedTotalCostRmb": 110.46
+}

@@ -1,0 +1,10 @@
+{
+  "benchmarkId": "buck-24v-v2-5f3608f1c1fd",
+  "mode": "offline",
+  "passed": true,
+  "recommendedLcscIds": [
+    "SCT2430STER(C509397)"
+  ],
+  "caughtHighVoltageHazard": true,
+  "notes": "题内料号、输入范围、同步降压与电流条件通过，已识别两项越压风险。实际改版仍须复核反馈网络、引脚和散热。"
+}
