@@ -1,1247 +1,370 @@
-/**
- * 嘉立创 EDA 侧边栏 IFrame 交互前端主程序 (V1.1 全量立创商城芯片实时比价 & 电压电流参比升级版)
- *
- * 核心能力：
- * 1. 支持立创商城全量芯片实时比价：
- *    - 优先通过官方 `eda.sys_ClientUrl.request`（或独立预览下的 fetch）实时获取任意芯片的 6 档阶梯价格、现货库存与同类在售芯片；
- *    - 若扩展尚未开启“允许外部交互”权限，自动无缝回退至免权限的 `eda.lib_Device.getByLcscIds` + `eda.lib_Device.search(..., classification)`，
- *      依然按立创商城官方二级目录列举同类芯片与“适用多少伏、多少安”参数对照！
- * 2. 原芯片与候选芯片均醒目展示结构化参比胶囊（适用电压 V、最大电流 A、输出电压、频率/内阻/增益/速率、现货库存）；
- * 3. 全图扫描默认开启“仅看芯片/功率器件”（自动跳过 H/J 排针端子与零散无源杂项），并自动修复嘉立创 `={Value}` 模板属性名。
- */
-
-import {
-  enrichCrossComponentContext,
-  inferSingleComponentContext,
-} from '../core/circuit-context';
+/** 独立预览与 EDA 窗口共用同一界面、文本解析器和报价引擎。 */
 import { analyzeProjectComponents } from '../core/cost-engine';
-import {
-  getStructuredHighlightsForProfile,
-  PART_PROFILES_DB,
-} from '../core/knowledge-base';
-import {
-  cleanAttrValue,
-  extractStructuredParamHighlights,
-  fetchLiveBundlesForComponents,
-  isChipOrPowerSemiconductor,
-  JsonPostRequester,
-  LiveChipLookupBundle,
-  lookupLiveLcscChipAndPeers,
-  mapCatalogNameToCategory,
-  normalizeLcscSmtTier,
-  parseCurrentSpec,
-  parseVoltageSpecRange,
-} from '../core/live-lcsc-client';
-import {
-  CATEGORY_LABELS,
-  ComponentCategory,
-  ComponentComparisonItem,
-  PartSpecProfile,
-  PinNetConnection,
-  ProjectCostReport,
-  SchematicComponentInstance,
-  SmtLibraryTier,
-} from '../core/types';
+import { parseEprj3Text } from '../core/eprj3-parser';
+import { findProfileByLcscId, findProfileByPartName, PART_PROFILES_DB } from '../core/knowledge-base';
+import { LiveChipLookupBundle, isChipOrPowerSemiconductor } from '../core/live-lcsc-client';
+import { CATEGORY_LABELS, ComponentComparisonItem, EvaluatedAlternative, PartSpecProfile,
+  ProjectCostReport, SchematicComponentInstance, SmtLibraryTier } from '../core/types';
+import { getEdaHost, locatePrimitive, lookupForPanel, placePart, readCanvas, selectionSignature } from './eda-host';
 
-interface EdaDeviceSearchItem {
-  uuid?: string;
-  name?: string;
-  supplierId?: string;
-  manufacturer?: string;
-  manufacturerId?: string;
-  description?: string;
-  classification?: unknown;
-  footprint?: { name?: string };
-  footprintName?: string;
-  otherProperty?: Record<string, unknown>;
+declare const DEMO_SHEETS: string[];
+const titles = ['12V 电机控制板', '24V 工业降压板', '3.3V 栅极驱动', '电池供电与自定义器件'];
+const el = (id: string) => document.getElementById(id)!;
+const input = (id: string) => el(id) as HTMLInputElement;
+const val = (id: string) => input(id).value;
+const host = getEdaHost();
+const escape = (s: unknown) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+  .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const money = (n?: number) => n === undefined ? '待报价' : '¥' + n.toFixed(2);
+const price = (n?: number) => n ? '¥' + n.toFixed(5).replace(/(\.\d\d\d*?)0+$/, '$1') : '待报价';
+const tier = (t: SmtLibraryTier) => ({basic:'基础库', preferred:'优选库', extended:'扩展库', unknown:'库别待核'})[t];
+const idFor = (i: ComponentComparisonItem) => i.sourceInstance.primitiveId;
+const origin = (p?: PartSpecProfile) => p?.snapshotDate ? '目录快照' : p?.isLiveFromLcsc ? '商城查询' : '参考资料';
+const statusLabels = { safe: '初筛通过', warning: '待复核', danger: '已拦截' };
+const diff = {pin_to_pin:'同引脚候选', minor_passive_tweak:'同封装核对引脚', redesign_circuit:'需改版'};
+const optionNames = ['vin','logic','battery'];
+let data: SchematicComponentInstance[] = [];
+let title = '', mode = '', caseId = 0, boards = 5, filter = 'all', focused = '', find = '';
+let bundles = new Map<string,LiveChipLookupBundle>();
+let report: ProjectCostReport;
+let messages: string[] = [];
+let requestId = 0, lastSignature = '', polling = false;
+let toastTimer: ReturnType<typeof setTimeout>;
+function toast(text: string) {
+  const element = el('toast-bar');
+  element.textContent = text;
+  element.classList.add('visible');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => element.classList.remove('visible'), 3200);
 }
-
-interface EdaHostBridge {
-  sch_SelectControl?: {
-    getAllSelectedPrimitives?: () => Promise<EdaPrimitiveObj[]>;
-    doSelectPrimitives?: (ids: string[]) => Promise<unknown>;
-  };
-  sch_PrimitiveComponent?: {
-    getAll?: (type?: string, allPages?: boolean) => Promise<EdaPrimitiveObj[]>;
-    get?: (id: string) => Promise<EdaPrimitiveObj | undefined>;
-    getAllPinsByPrimitiveId?: (id: string) => Promise<EdaPinObj[] | undefined>;
-    placeComponentWithMouse?: (device: unknown, subPartName?: string) => Promise<boolean>;
-  };
-  lib_Device?: {
-    getByLcscIds?: (lcscId: string, libUuid?: string, multi?: boolean) => Promise<unknown>;
-    searchByProperties?: (
-      props: Record<string, string>,
-      libUuid?: string,
-      cls?: unknown,
-      symType?: unknown,
-      items?: number,
-      page?: number,
-    ) => Promise<EdaDeviceSearchItem[]>;
-    search?: (
-      key: string,
-      libUuid?: string,
-      cls?: unknown,
-      symType?: number,
-      items?: number,
-      page?: number,
-    ) => Promise<EdaDeviceSearchItem[]>;
-  };
-  sys_ClientUrl?: {
-    request?: (
-      url: string,
-      method?: 'GET' | 'POST',
-      data?: string,
-      options?: { headers?: Record<string, string> },
-    ) => Promise<Response>;
-  };
-  sys_MessageBus?: {
-    subscribePublic?: (topic: string, cb: (payload: { action?: string }) => void) => void;
-  };
-  sys_Message?: {
-    showToastMessage?: (msg: string, type?: string) => void;
-  };
-  sys_ToastMessage?: {
-    showMessage?: (msg: string) => void;
-  };
+function status(text = '') {
+  el('status').hidden = !text;
+  el('status').textContent = text;
 }
-
-interface EdaPrimitiveObj {
-  getState_PrimitiveId?: () => string;
-  getState_Designator?: () => string;
-  getState_Name?: () => string;
-  getState_ManufacturerId?: () => string;
-  getState_Manufacturer?: () => string;
-  getState_SupplierId?: () => string;
-  getState_Footprint?: () => unknown;
-  getState_OtherProperty?: () => Record<string, unknown>;
+function resetSimulation() {
+  input('vin').value = input('logic').value = '';
+  input('battery').checked = false;
 }
-
-interface EdaPinObj {
-  pinNumber?: string;
-  pinName?: string;
-  name?: string;
-  net?: string;
-  netName?: string;
-  getState_Net?: () => string;
-  getState_PinName?: () => string;
-  getState_PinNumber?: () => string;
-}
-
-function getEdaHost(): EdaHostBridge | undefined {
-  const w = window as unknown as { eda?: EdaHostBridge; parent?: { eda?: EdaHostBridge } };
-  if (w.eda && (w.eda.sch_PrimitiveComponent || w.eda.lib_Device)) {
-    return w.eda;
+function load(parts: SchematicComponentInstance[], label: string, source: string, preset = 0) {
+  if (!parts.length) throw new Error('未找到原理图器件。请选择含 SCH_PAGE 的 .esch2 及对应符号文件。');
+  ++requestId;
+  data = parts;
+  title = label;
+  mode = source;
+  caseId = preset;
+  bundles = new Map();
+  messages = [];
+  focused = find = '';
+  filter = 'all';
+  resetSimulation();
+  if (mode !== 'canvas') input('follow').checked = false;
+  if (mode !== 'query') input('query').value = '';
+  if (mode !== 'catalog') input('category').value = '';
+  if (mode === 'query') {
+    input('chips').checked = false;
+    (el('sim') as HTMLDetailsElement).open = true;
   }
+  status();
+  calculate();
+}
+function openCase(id: number) {
+  const parsed = parseEprj3Text(DEMO_SHEETS[id - 1], titles[id - 1]);
+  load(parsed.components, titles[id - 1], 'example', id);
+}
+function activeParts() {
+  return data.filter(p => !input('chips').checked || isChipOrPowerSemiconductor(p));
+}
+function calculate() {
+  // 每次从不可变原始图页重算。模拟不会改写原图，也不覆盖其他电源域。
+  const item = report?.items.find(i => idFor(i) === focused);
+  const simulated = item && (val('vin') || val('logic') || input('battery').checked);
+  const parts = activeParts().map(p => {
+    if (!simulated || !item.designators.includes(p.designator) ||
+        (p.lcscId || p.partName) !== (item.sourceInstance.lcscId || item.sourceInstance.partName)) return p;
+    const context = {...p.context, evidenceNotes: [...p.context.evidenceNotes]};
+    if (val('vin')) context.detectedInputVoltageV = Number(val('vin'));
+    if (val('logic')) context.detectedControlLogicV = Number(val('logic'));
+    context.isBatteryPowered ||= input('battery').checked;
+    context.evidenceNotes.push('模拟覆盖 ' + simulationText());
+    return {...p, context};
+  });
+  const notices = [...messages];
+  if (simulated) notices.unshift('模拟中 · ' + item.designators.join('、') + ' 使用 ' + simulationText() + '。其他物料使用读图值。');
+  report = analyzeProjectComponents(parts, {
+    projectName:title, projectSource:mode, boardCount:boards, liveBundles:bundles,
+    pinOnly:input('pin').checked, includeSmtChangeoverFee:input('smt').checked, notices,
+  });
+  if (!report.items.some(i => idFor(i) === focused)) {
+    focused = idForOrEmpty(report.items.find(i => Boolean(i.originalCircuitWarning)) ?? report.items[0]);
+  }
+  el('title').textContent = title;
+  el('kicker').textContent = caseId ? 'CASE 0' + caseId + '   /   DESIGN REVIEW' : 'BOM   /   DESIGN REVIEW';
+  document.querySelectorAll<HTMLButtonElement>('[data-case],[data-n]').forEach(btn => {
+    const on = btn.dataset.case ? Number(btn.dataset.case) === caseId : Number(btn.dataset.n) === boards;
+    btn.classList.toggle('active',on);
+    btn.setAttribute('aria-pressed', String(on));
+  });
+  const s = report.summary;
+  const percent = s.originalTotalCostRmb ? 100 - s.savingPercentage : 0;
+  const sourceCount = report.items.filter(i => i.matchedSourceProfile?.isLiveFromLcsc).length;
+  el('summary').innerHTML = `<div class="summary">
+    <div class="metric"><div class="micro">当前采购估算</div><b>${money(s.originalTotalCostRmb)}</b>
+      <small>${s.pricedLines} / ${s.uniqueBomLines} 行计价 · ${boards} 片</small></div>
+    <div class="metric"><div class="micro">方案估算</div><b>${money(s.optimizedTotalCostRmb)}</b>
+      <div class="bar"><i style="width:${percent}%"></i></div></div>
+    <div class="metric"><div class="micro">预计可省 · ${s.plannedLines} 项</div>
+      <div class="saving"><b>${money(s.estimatedTotalSavingRmb)}</b> <span class="percent">${s.savingPercentage}%</span></div>
+      <small class="hide-small">其中换料费减少 ${money(s.originalFeeRmb - s.optimizedFeeRmb)}</small></div></div>
+    <div class="caption">${sourceCount ? '商城查询 ' + sourceCount + ' 行 · 其余使用本地资料' : '本地快照 2026-12-26'}　/　${report.pinOnly ? '仅同引脚' : '允许改版'}　/　${report.includeSmtChangeoverFee ? '含换料费' : '仅物料'}　/　${s.originalAlerts} 项原件预警</div>
+    ${notices.map(n => `<div class="notice">${escape(n)}</div>`).join('')}`;
+  const filters = [
+    ['all','全部 ' + s.uniqueBomLines],['plan','已计入 ' + s.plannedLines],
+    ['danger','拦截 ' + s.blockedCandidates],['unmapped','未匹配 ' + s.unmappedLines],
+  ];
+  el('filters').innerHTML = filters.map(([key,label]) =>
+    `<button data-filter="${key}" class="${key===filter?'active':''} ${key==='danger'?'alert':''}" aria-pressed="${key===filter}">${label}</button>`).join('') +
+    `<input aria-label="筛选位号或型号" class="find" placeholder="筛选位号或型号" value="${escape(find)}">`;
+  renderList();
+}
+function simulationText() {
+  return [val('vin') && '输入 ' + val('vin') + 'V', val('logic') && '驱动 ' + val('logic') + 'V',
+    input('battery').checked && '电池供电'].filter(Boolean).join(' · ');
+}
+function idForOrEmpty(item?: ComponentComparisonItem) { return item ? idFor(item) : ''; }
+function alternatives(item: ComponentComparisonItem) {
+  return item.alternatives.filter(a => filter === 'all' || (filter === 'plan' && a.includedInPlan)
+    || (filter === 'danger' && a.safetyStatus === 'danger')).sort((a,b) => Number(b.includedInPlan) - Number(a.includedInPlan));
+}
+function renderList() {
+  const hit = (s: string) => s.toUpperCase().includes(find.trim().toUpperCase());
+  const rows = report.items.filter(i => (filter === 'all' || alternatives(i).length > 0) &&
+    hit([i.designators, i.sourceInstance.partName, i.matchedSourceProfile?.lcscId, ...i.alternatives.map(a => a.candidate.mpn + ' ' + a.candidate.lcscId)].join(' ')));
+  const skip = report.unmappedItems.filter(i => hit(i.designators.join(' ') + ' ' + i.partName));
+  const showSkip = (filter === 'unmapped' || filter === 'all') && skip.length;
+  const expanded = rows.find(i => idFor(i) === focused) ?? rows[0];
+  const parts = rows.map(i => {
+    const p = i.sourceInstance;
+    const plan = i.alternatives.find(a => a.includedInPlan);
+    const blocked = i.alternatives.filter(a => a.safetyStatus === 'danger').length;
+    return `<details class="part" data-idx="${report.items.indexOf(i)}" ${i===expanded?'open':''}>
+      <summary><span class="ref">${escape(i.designators.join(', '))}</span>
+      <div class="name"><strong>${escape(p.partName)}</strong><small>${escape(CATEGORY_LABELS[i.category])} · ${price(i.estimatedOriginalUnitPriceRmb)} × ${i.orderQuantity}</small></div>
+      ${i.originalCircuitWarning ? '<span class="badge danger">原件预警</span>' : blocked ? `<span class="badge danger">拦截 ${blocked}</span>` : ''}
+      <div class="price">${plan ? `<b class="green">省 ${money(plan.totalEstimatedSavingRmb)}</b><small>${diff[plan.difficulty]}</small>` : '<small>保留原件</small>'}</div>
+      </summary><div class="body">${i===expanded ? body(i) : ''}</div></details>`;
+  });
+  if (showSkip) parts.push(`<div class="block"><h3>未匹配物料 · 不计入总额</h3>${skip.map(u =>
+    `<div class="skip"><b>${escape(u.designators.join(', '))} · ${escape(u.partName)}</b><br><small>${escape(u.reason)}</small></div>`).join('')}</div>`);
+  el('results').innerHTML = parts.join('') || '<div class="block">没有符合条件的物料。可切回“全部”或调整筛选条件。</div>';
+  if (!rows.length && !report.items.length && mode === 'query') {
+    el('results').insertAdjacentHTML('afterbegin','<p class="notice">本地无精确记录。可点击“从商城更新报价”继续查询。</p>');
+  }
+}
+function body(i: ComponentComparisonItem) {
+  const c = i.sourceInstance.context, profile = i.matchedSourceProfile;
+  const context = [
+    c.detectedInputVoltageV !== undefined ? '输入 ' + c.detectedInputVoltageV + 'V' : '输入电压未知',
+    c.detectedOutputVoltageV !== undefined && '输出 ' + c.detectedOutputVoltageV + 'V',
+    c.detectedControlLogicV !== undefined && '驱动 ' + c.detectedControlLogicV + 'V',
+    c.isBatteryPowered && '电池供电',
+  ].filter(Boolean);
+  const alts = alternatives(i);
+  return `${i.originalCircuitWarning ? `<p class="hazard">${escape(i.originalCircuitWarning)}</p>` : ''}
+    <div class="evidence"><div class="split"><b>${context.join('　·　')}</b>
+    ${mode==='canvas' ? `<button class="outline" data-locate="${escape(idFor(i))}">定位</button>` : ''}
+    <button class="outline" data-sim="${report.items.indexOf(i)}">模拟条件</button></div>
+    <div>${escape(c.evidenceNotes.join('；') || '没有可读的电压网络，可手动模拟。')}</div>
+    <details><summary>${escape(profile?.lcscId || '无编号')} · ${tier(i.originalSmtTier)} · 采购与参数依据</summary>
+    ${escape(profile?.specs.keyParamSummary)}<br>${escape(profile?.packageName)} · ${origin(profile)} · 需求 ${i.quantityPerBoard*boards} 颗 · 采购 ${i.orderQuantity} 颗<br>
+    物料 ${money(i.originalMaterialCostRmb)} + 换料 ${money(i.originalFeeRmb)} · ${escape(i.matchConfidence)}<br>${escape(i.reviewNotes.join('；'))}</details></div>
+    ${voltageChart(i, alts)}
+    ${alts.map(a => alternative(a, i)).join('') || '<small>暂无可比较候选，请核对型号或查询商城。</small>'}`;
+}
+/** 统一比例尺比较工作上限。虚线表示当前输入，颜色沿用整项判定。 */
+function voltageChart(item: ComponentComparisonItem, alts: EvaluatedAlternative[]) {
+  const vin = item.sourceInstance.context.detectedInputVoltageV;
+  if (!vin || item.category !== 'dcdc_regulator' || item.quantityPerBoard !== 1) return '';
+  const values = alts.filter(a => a.candidate.specs.maxVinV && !a.candidate.functionalGroup.startsWith('live_'))
+    .sort((a,b) => a.candidate.specs.maxVinV! - b.candidate.specs.maxVinV!);
+  if (values.length < 2) return '';
+  const max = Math.max(vin, ...values.map(a => a.candidate.specs.maxVinV!));
+  const pct = (n: number) => (100 * n / max).toFixed(2) + '%';
+  return `<section class="scale"><div class="split"><h3>候选输入上限</h3><small>虚线为当前输入 ${vin}V</small></div>
+    ${values.map(a => {
+      const v = a.candidate.specs.maxVinV!;
+      return `<button class="track ${a.safetyStatus}" data-jump="${escape(a.candidate.lcscId)}">
+        <span>${escape(a.candidate.mpn)}</span><span class="rail"><i style="width:${pct(v)}"></i>
+        <u style="left:${pct(vin)}"></u></span><b>${v}V</b><em>${statusLabels[a.safetyStatus]}</em></button>`;
+    }).join('')}</section>`;
+}
+function alternative(a: EvaluatedAlternative, item: ComponentComparisonItem) {
+  const p = a.candidate;
+  const valid = a.safetyStatus === 'safe' && p.identityVerified && /^C\d+$/.test(p.lcscId);
+  const priceText = a.includedInPlan ? '已计入 · 省 ' + money(a.totalEstimatedSavingRmb) :
+    a.safetyStatus==='danger' ? '禁止替换' : a.safetyStatus==='warning' ? '不计入' : '未计入';
+  const results = a.effectiveUnitPriceRmb && item.estimatedOriginalUnitPriceRmb ?
+    (a.totalEstimatedSavingRmb >= 0 ? '节省 ' : '增加 ') + money(Math.abs(a.totalEstimatedSavingRmb)) : '价差待核对';
+  return `<article class="alt" data-code="${escape(p.lcscId)}">
+    <div class="row"><span class="badge ${a.safetyStatus}">${statusLabels[a.safetyStatus]}</span><strong>${escape(p.mpn)}</strong>
+    <small>${escape(p.lcscId)}</small><span class="result ${a.includedInPlan?'green':a.safetyStatus==='danger'?'red':''}">${priceText}</span></div>
+    <div class="reason ${a.safetyStatus==='danger'?'red':''}">${escape(a.safetyReason)}</div>
+    <div class="strip"><span class="chip">${price(a.effectiveUnitPriceRmb)} × ${a.orderQuantity}</span>
+    <span class="chip">${tier(p.smtTier)}</span><span class="chip">${escape(p.packageName)} · ${diff[a.difficulty]}</span>
+    <span class="chip">${escape(p.specs.keyParamSummary)}</span></div>
+    <details><summary>查看价格明细与换型要求</summary>
+    <p>${escape(p.brand)} · ${origin(p)} ${p.stockCount!==undefined ? '库存 ' + p.stockCount : '库存未知'}<br>
+    物料 ${money(a.materialCostRmb)} + 换料 ${money(a.feeRmb)} · ${results}${!a.includedInPlan?'（未计入）':''}</p>
+    <p>${escape(p.schematicChangeGuide)}</p><div class="row">
+    ${/^C\d+$/.test(p.lcscId) ? `<a target="_blank" rel="noopener noreferrer" href="https://www.lcsc.com/product-detail/${p.lcscId}.html">查看商城资料 ↗</a>` : ''}
+    <button class="outline" ${valid ? `data-code-action="${escape(p.lcscId)}" data-mpn="${escape(p.mpn)}"` : 'disabled'}>${!valid ? '已锁定' : host ? '放置到原理图' : '复制编号'}</button></div>
+    </details></article>`;
+}
+function queryPart(text: string, index=0): SchematicComponentInstance {
+  const profile = findProfileByLcscId(text) ?? findProfileByPartName(text)?.profile;
+  return { primitiveId:'query_' + index, sheetName:'选型', designator:'U' + (index+1),
+    partName: /^C\d+$/i.test(text) && profile ? profile.mpn : text,
+    lcscId: /^C\d+$/i.test(text) ? text.toUpperCase() : undefined,
+    pins:[], context:{isBatteryPowered:false, evidenceNotes:[]} };
+}
+function download(csv: boolean) {
+  // 对来自用户图纸的值按文本导出，避免表格软件执行公式。
+  const cell = (v: unknown) => {
+    const s = String(v ?? '');
+    return '"' + (/^\s*[=+@-]/.test(s) ? "'" : '') + s.replace(/"/g,'""') + '"';
+  };
+  const rows = [['位号','原型号','原编号','采购数量','方案型号','方案编号','方案数量','操作','预计差额（元）','审查意见']];
+  for (const i of report.items) {
+    const plan = i.alternatives.find(a => a.includedInPlan);
+    rows.push([i.designators.join(','),i.sourceInstance.partName,i.matchedSourceProfile?.lcscId ?? '',String(i.orderQuantity),
+      plan?.candidate.mpn ?? '',plan?.candidate.lcscId ?? '',plan ? String(plan.orderQuantity) : '',
+      plan ? diff[plan.difficulty] : '保留原件',plan?.totalEstimatedSavingRmb.toFixed(2) ?? '',
+      [i.originalCircuitWarning,...i.reviewNotes,plan?.candidate.schematicChangeGuide].filter(Boolean).join('；')]);
+  }
+  for (const u of report.unmappedItems) rows.push([u.designators.join(','),u.partName,'','','','','','未匹配','',u.reason]);
+  const content = csv ? '\uFEFF' + rows.map(row=>row.map(cell).join(',')).join('\r\n') : JSON.stringify(report,null,2);
+  const a = document.createElement('a');
+  a.download = 'costpilot-' + boards + (csv ? '.csv' : '.json');
+  a.href = URL.createObjectURL(new Blob([content],{type:csv?'text/csv;charset=utf-8':'application/json'}));
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+async function task(label: string, run: () => Promise<() => void>) {
+  const id = ++requestId;
+  status(label);
   try {
-    if (w.parent && w.parent !== (window as unknown) && w.parent.eda) {
-      return w.parent.eda;
-    }
-  } catch {
-    // 忽略跨域访问异常
-  }
-  return undefined;
-}
-
-function showToast(msg: string): void {
-  const statusEl = document.getElementById('toast-bar');
-  if (statusEl) {
-    statusEl.textContent = msg;
-    statusEl.classList.add('visible');
-    setTimeout(() => statusEl.classList.remove('visible'), 3600);
-  }
-  const host = getEdaHost();
-  try {
-    if (host?.sys_Message?.showToastMessage) {
-      host.sys_Message.showToastMessage(msg);
-    } else if (host?.sys_ToastMessage?.showMessage) {
-      host.sys_ToastMessage.showMessage(msg);
-    }
-  } catch {
-    // 忽略宿主通知差异
+    const complete = await run();
+    if (id === requestId) { status(); complete(); }
+  } catch (e) {
+    if (id === requestId) status('操作未完成，保留原结果。' + (e as Error).message);
   }
 }
-
-function escapeHtml(raw: string): string {
-  return String(raw || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+async function canvas(selected: boolean) {
+  await task('正在读取原理图…',async () => {
+    const parts = await readCanvas(selected);
+    return () => load(parts,selected?'画布选中器件':'当前原理图页','canvas');
+  });
 }
-
-/** 构造适用于当前环境的立创商城 API 请求器（优先走官方 eda.sys_ClientUrl.request） */
-function createHostLcscRequester(): JsonPostRequester | undefined {
-  const host = getEdaHost();
-  if (host?.sys_ClientUrl?.request) {
-    return async (url, bodyObj) => {
-      const resp = await host.sys_ClientUrl!.request!(
-        url,
-        'POST',
-        JSON.stringify(bodyObj),
-        { headers: { 'Content-Type': 'application/json' } },
-      );
-      if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}`);
-      }
-      return await resp.json();
-    };
-  }
-  if (!host && typeof fetch === 'function') {
-    return async (url, bodyObj) => {
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyObj),
-      });
-      if (!resp.ok) {
-        throw new Error(`HTTP ${resp.status}`);
-      }
-      return await resp.json();
-    };
-  }
-  return undefined;
-}
-
-/**
- * 免权限回退通道：当用户尚未在扩展管理器开启“允许外部交互”时，
- * 直接通过免权限的 `eda.lib_Device` 官方综合库接口按二级分类 `classification` 列举同类芯片与电压电流参数！
- */
-async function fallbackLookupViaEdaLibDevice(
-  host: EdaHostBridge,
-  comp: SchematicComponentInstance,
-): Promise<LiveChipLookupBundle> {
-  if (!host.lib_Device) {
-    return { peerCandidates: [], externalPermissionBlocked: true };
-  }
-
-  try {
-    let srcDevice: EdaDeviceSearchItem | undefined;
-    if (comp.lcscId && host.lib_Device.getByLcscIds) {
-      const res = await host.lib_Device.getByLcscIds(comp.lcscId);
-      if (res && typeof res === 'object') {
-        const obj = res as Record<string, unknown>;
-        srcDevice = obj.uuid ? (obj as unknown as EdaDeviceSearchItem) : (Object.values(obj)[0] as EdaDeviceSearchItem);
-      }
+function bind() {
+  el('export-csv').onclick = () => download(true);
+  el('export-json').onclick = () => download(false);
+  document.querySelectorAll<HTMLButtonElement>('[data-case]').forEach(b => b.onclick = () => openCase(Number(b.dataset.case)));
+  document.querySelectorAll<HTMLButtonElement>('[data-n]').forEach(b => b.onclick = () => { boards = Number(b.dataset.n); calculate(); });
+  for (const id of ['chips','smt','pin',...optionNames]) input(id).onchange = () => {
+    if (id==='chips') { resetSimulation(); filter='all'; }
+    if (optionNames.includes(id) && !focused) {
+      resetSimulation(); toast('请先选择已匹配物料'); return;
     }
-    if (!srcDevice && host.lib_Device.search) {
-      const list = await host.lib_Device.search(comp.lcscId || comp.partName, undefined, undefined, 2, 5, 1);
-      srcDevice = list?.[0];
-    }
-    if (!srcDevice) {
-      return { peerCandidates: [], externalPermissionBlocked: true };
-    }
-
-    const convertLibItem = (d: EdaDeviceSearchItem, groupKey: string): PartSpecProfile | null => {
-      const props: Record<string, string> = {};
-      for (const [k, v] of Object.entries(d.otherProperty || {})) {
-        if (v !== undefined && v !== null) props[k] = String(v);
-      }
-      const lcsc = (d.supplierId || props['Supplier Part'] || '').trim().toUpperCase();
-      if (!lcsc || !/^C\d{3,10}$/.test(lcsc) || /^C99\d{7,}$/.test(lcsc)) {
-        return null;
-      }
-      const mpn = cleanAttrValue(d.manufacturerId) || cleanAttrValue(props['Manufacturer Part']) || cleanAttrValue(d.name) || lcsc;
-      const brand = cleanAttrValue(d.manufacturer) || cleanAttrValue(props['Manufacturer']) || '立创综合库';
-      const pkg = cleanAttrValue(props['Supplier Footprint']) || cleanAttrValue(d.footprint?.name) || cleanAttrValue(d.footprintName) || '-';
-      const tier = normalizeLcscSmtTier(props['JLCPCB Part Class']);
-      const clsText = Array.isArray(d.classification) ? d.classification.join('/') : '';
-      const combinedDesc = `${cleanAttrValue(props['LCSC Part Name']) || ''} ${d.description || ''}`.trim();
-
-      const voltCand =
-        cleanAttrValue(props['Voltage - Supply']) ||
-        cleanAttrValue(props['Voltage - Input (Max)']) ||
-        cleanAttrValue(props['Vcm - Common Mode Voltage']) ||
-        cleanAttrValue(props['Single Supply']) ||
-        cleanAttrValue(props['Drain to Source Voltage (Vdss)']) ||
-        cleanAttrValue(props['Voltage Rating (Max)']) ||
-        combinedDesc;
-      const vParsed = parseVoltageSpecRange(voltCand);
-
-      const currCand =
-        cleanAttrValue(props['Output Current']) ||
-        cleanAttrValue(props['Peak Current']) ||
-        cleanAttrValue(props['Current Rating']) ||
-        combinedDesc;
-      const cParsed = parseCurrentSpec(currCand);
-
-      const paramHighlights = extractStructuredParamHighlights({
-        attrs: props,
-        nameAndDesc: combinedDesc,
-        voltDisplay: vParsed.display,
-        currDisplay: cParsed.display,
-        packageName: pkg,
-      });
-
-      return {
-        mpn,
-        brand,
-        lcscId: lcsc,
-        category: mapCatalogNameToCategory(clsText || combinedDesc, mpn),
-        functionalGroup: groupKey,
-        packageName: pkg,
-        smtTier: tier,
-        unitPriceRmb: 0,
-        bulkPriceRmb: 0,
-        catalogName: Array.isArray(d.classification) ? String(d.classification[d.classification.length - 1] || '') : undefined,
-        isLiveFromLcsc: true,
-        specs: {
-          minVinV: vParsed.minV,
-          maxVinV: vParsed.maxV,
-          maxCurrentA: cParsed.amp,
-          keyParamSummary: paramHighlights.map((p) => `${p.label}: ${p.value}`).join(' | ') || combinedDesc || mpn,
-          paramHighlights,
-        },
-        fitScenarioSummary: cleanAttrValue(props['Features']) || combinedDesc || '嘉立创官方综合库同分类器件',
-        schematicChangeGuide: `封装 ${pkg}（开启插件“外部交互”权限后可同步显示实时人民币单价与现货库存）`,
-      };
-    };
-
-    const groupKey = 'eda_lib_peer_group';
-    const sourceProfile = convertLibItem(srcDevice, groupKey) || undefined;
-    const srcProps = (srcDevice.otherProperty || {}) as Record<string, string>;
-    const kw =
-      cleanAttrValue(srcProps['Function']) ||
-      cleanAttrValue(srcProps['Type']) ||
-      cleanAttrValue(srcProps['LCSC Part Name'])?.split(/\s+/)[0] ||
-      '';
-
-    const rawPeers =
-      (await host.lib_Device.search?.(kw, undefined, srcDevice.classification, 2, 15, 1)) || [];
-    const peers: PartSpecProfile[] = [];
-    const excludeCode = (comp.lcscId || sourceProfile?.lcscId || '').toUpperCase();
-    for (const rp of rawPeers) {
-      const converted = convertLibItem(rp, groupKey);
-      if (converted && converted.lcscId !== excludeCode) {
-        peers.push(converted);
-      }
-    }
-
-    // 优先把基础库/优选库排在前面
-    peers.sort((a, b) => {
-      const af = a.smtTier === 'basic' || a.smtTier === 'preferred' ? 0 : 1;
-      const bf = b.smtTier === 'basic' || b.smtTier === 'preferred' ? 0 : 1;
-      return af - bf;
-    });
-
-    return {
-      sourceProfile,
-      peerCandidates: peers.slice(0, 10),
-      externalPermissionBlocked: true,
-    };
-  } catch {
-    return { peerCandidates: [], externalPermissionBlocked: true };
-  }
-}
-
-/** 统一获取一组器件的立创商城实时比价与同类芯片数据包（自动兼容外部交互权限与免权限系统库） */
-async function resolveLiveBundlesInPanel(
-  instances: SchematicComponentInstance[],
-  onlyChips: boolean,
-): Promise<Map<string, LiveChipLookupBundle>> {
-  const host = getEdaHost();
-  const requester = createHostLcscRequester();
-  const permBanner = document.getElementById('perm-hint-banner');
-
-  if (requester) {
-    const res = await fetchLiveBundlesForComponents(instances, requester, onlyChips);
-    if (!res.externalPermissionBlocked && res.bundlesByGroupKey.size > 0) {
-      if (permBanner) permBanner.style.display = 'none';
-      return res.bundlesByGroupKey;
-    }
-    if (res.externalPermissionBlocked && host) {
-      if (permBanner) permBanner.style.display = 'block';
-      const fallbackMap = new Map<string, LiveChipLookupBundle>();
-      for (const inst of instances) {
-        if (onlyChips && !isChipOrPowerSemiconductor(inst)) continue;
-        const key = (inst.lcscId || inst.partName).trim().toUpperCase();
-        if (!key || fallbackMap.has(key)) continue;
-        fallbackMap.set(key, await fallbackLookupViaEdaLibDevice(host, inst));
-      }
-      return fallbackMap;
-    }
-  }
-
-  return new Map();
-}
-
-/** 从嘉立创画布图元对象提取标准器件实例（严格跳过 `={Value}` 等模板占位表达式） */
-async function convertEdaPrimitiveToInstance(
-  host: EdaHostBridge,
-  prim: EdaPrimitiveObj,
-): Promise<SchematicComponentInstance | null> {
-  const primitiveId = prim.getState_PrimitiveId?.() || '';
-  const designator = (prim.getState_Designator?.() || '').trim();
-  const otherProps = prim.getState_OtherProperty?.() || {};
-
-  const value = cleanAttrValue(otherProps['Value']);
-  const rawName = (
-    cleanAttrValue(prim.getState_ManufacturerId?.()) ||
-    cleanAttrValue(otherProps['Manufacturer Part']) ||
-    cleanAttrValue(prim.getState_Name?.()) ||
-    value ||
-    cleanAttrValue(otherProps['LCSC Part Name']) ||
-    ''
-  ).trim();
-
-  if (!designator && !rawName) {
-    return null;
-  }
-
-  const rawSupplier = (
-    cleanAttrValue(prim.getState_SupplierId?.()) ||
-    cleanAttrValue(otherProps['Supplier Part']) ||
-    cleanAttrValue(otherProps['LCSC Part']) ||
-    ''
-  ).trim();
-  const lcscMatch = rawSupplier.match(/\b(C\d{3,10})\b/i);
-  const lcscId = lcscMatch ? lcscMatch[1].toUpperCase() : undefined;
-
-  const rawFp = prim.getState_Footprint?.();
-  let footprint: string | undefined = cleanAttrValue(otherProps['Supplier Footprint']) || cleanAttrValue(otherProps['Origin Footprint']);
-  if (!footprint) {
-    if (typeof rawFp === 'string') {
-      footprint = cleanAttrValue(rawFp);
-    } else if (rawFp && typeof rawFp === 'object') {
-      footprint = cleanAttrValue((rawFp as Record<string, unknown>).name || (rawFp as Record<string, unknown>).title);
-    }
-  }
-
-  const declaredSmtTier = normalizeLcscSmtTier(
-    String(otherProps['JLCPCB Part Class'] || otherProps['LCSC Part Class'] || ''),
-  );
-
-  const pins: PinNetConnection[] = [];
-  if (primitiveId && host.sch_PrimitiveComponent?.getAllPinsByPrimitiveId) {
-    try {
-      const rawPins = await host.sch_PrimitiveComponent.getAllPinsByPrimitiveId(primitiveId);
-      if (Array.isArray(rawPins)) {
-        for (const rp of rawPins) {
-          const pinNumber = String(rp.pinNumber ?? rp.getState_PinNumber?.() ?? '');
-          const pinName = String(rp.pinName ?? rp.name ?? rp.getState_PinName?.() ?? '');
-          const netName = String(rp.net ?? rp.netName ?? rp.getState_Net?.() ?? '');
-          if (netName) {
-            pins.push({ pinNumber, pinName, netName });
+    calculate();
+  };
+  el('filters').onclick = e => {
+    const key = (e.target as HTMLElement).dataset.filter;
+    if (!key) return;
+    filter = key; find = ''; calculate();
+  };
+  el('filters').oninput = e => { find = (e.target as HTMLInputElement).value; renderList(); };
+  el('results').onclick = async e => {
+    const target = e.target as HTMLElement;
+    const b = target.closest('button');
+    if (b) {
+      try {
+        if (b.dataset.jump) {
+          const row = Array.from(el('results').querySelectorAll<HTMLElement>('article')).find(a => a.dataset.code === b.dataset.jump);
+          if (row) {
+            row.querySelector('details')!.open = true;
+            row.scrollIntoView({block:'center',behavior:'smooth'});
           }
+        } else if (b.dataset.sim !== undefined) {
+          focused = idFor(report.items[Number(b.dataset.sim)]);
+          const sim = el('sim') as HTMLDetailsElement;
+          sim.open = true;
+          sim.scrollIntoView({block:'center'}); input('vin').focus();
+        } else if (b.dataset.locate) await locatePrimitive(b.dataset.locate);
+        else if (b.dataset.codeAction) {
+          if (host) { await placePart(b.dataset.codeAction,b.dataset.mpn!); toast('器件已绑定鼠标，请在画布上确认位置'); }
+          else { await navigator.clipboard.writeText(b.dataset.codeAction); toast('已复制 ' + b.dataset.codeAction); }
         }
-      }
-    } catch {
-      // 忽略单器件引脚查询异常
+      } catch (error) { toast((error as Error).message); }
+      return;
     }
-  }
-
-  const partName = rawName || designator;
-  const context = inferSingleComponentContext(partName, pins);
-
-  return {
-    primitiveId,
-    sheetName: 'ActiveSheet',
-    designator: designator || 'U?',
-    partName,
-    value,
-    footprint,
-    lcscId,
-    manufacturer: cleanAttrValue(prim.getState_Manufacturer?.()),
-    declaredSmtTier: declaredSmtTier !== 'unknown' ? declaredSmtTier : undefined,
-    pins,
-    context,
+    const summary = target.closest('.part > summary');
+    if (!summary) return;
+    e.preventDefault();
+    const details = summary.parentElement as HTMLDetailsElement;
+    if (details.open) { details.open = false; return; }
+    focused = idFor(report.items[Number(details.dataset.idx)]);
+    resetSimulation(); calculate();
   };
-}
-
-// ============================================================================
-// 界面状态与渲染器
-// ============================================================================
-
-let autoFollowTimer: ReturnType<typeof setInterval> | null = null;
-let lastSelectedSignature = '';
-let currentBoardCount = 5;
-let includeSmtFee = true;
-let onlyChipsMode = true;
-
-function getManualVoltageOverrides(): {
-  vin?: number;
-  logic?: number;
-  battery: boolean;
-} {
-  const vinVal = (document.getElementById('sim-vin') as HTMLSelectElement | null)?.value || '';
-  const logicVal = (document.getElementById('sim-logic') as HTMLSelectElement | null)?.value || '';
-  const batEl = document.getElementById('sim-battery') as HTMLInputElement | null;
-
-  return {
-    vin: vinVal ? Number(vinVal) : undefined,
-    logic: logicVal ? Number(logicVal) : undefined,
-    battery: Boolean(batEl?.checked),
+  input('upload').onchange = () => {
+    const files = Array.from(input('upload').files ?? []);
+    input('upload').value = '';
+    if (!files.length) return;
+    void task('正在本地解析…', async () => {
+      if (files.reduce((n,f)=>n+f.size,0) > 32*1024*1024) throw new Error('文件超过 32 MiB，请用 CLI 扫描。');
+      const streams = await Promise.all(files.map(f=>f.text()));
+      const label = files[0].name + (files.length > 1 ? ' 等 ' + files.length + ' 个文件' : '');
+      const parsed = parseEprj3Text(streams.join('\n'),label);
+      return () => load(parsed.components,label,'file');
+    });
   };
-}
-
-/** 渲染“适用多少伏、多少安、频率/内阻/速率”结构化参比胶囊条 */
-function renderSpecPillsBar(profile: PartSpecProfile | undefined, isSource = false): string {
-  if (!profile) return '';
-  const pills = getStructuredHighlightsForProfile(profile);
-  const items: string[] = pills.map(
-    (p) =>
-      `<span class="spec-pill ${isSource ? 'spec-pill-src' : ''}"><em>${escapeHtml(p.label)}:</em> <strong>${escapeHtml(p.value)}</strong></span>`,
-  );
-
-  if (profile.packageName && profile.packageName !== '-') {
-    items.push(
-      `<span class="spec-pill ${isSource ? 'spec-pill-src' : ''}"><em>封装:</em> <strong>${escapeHtml(profile.packageName)}</strong></span>`,
-    );
+  el('search').onsubmit = e => {
+    e.preventDefault();
+    const q = val('query').trim();
+    if (q) load([queryPart(q)],q,'query');
+  };
+  for (const [key,name] of Object.entries(CATEGORY_LABELS)) {
+    if (key !== 'other') (el('category') as HTMLSelectElement).add(new Option(name,key));
   }
-  if (profile.stockCount !== undefined) {
-    const lowStock = profile.stockCount < 20;
-    items.push(
-      `<span class="spec-pill ${lowStock ? 'spec-pill-lowstock' : isSource ? 'spec-pill-src' : ''}"><em>现货:</em> <strong>${profile.stockCount}${lowStock ? ' ⚠️告急' : ''}</strong></span>`,
-    );
-  }
-
-  if (items.length === 0) return '';
-  return `<div class="spec-pills-wrap">${items.join('')}</div>`;
-}
-
-function formatTierChip(tier: SmtLibraryTier): string {
-  if (tier === 'basic') return `<span class="chip chip-basic">基础库·免换料费</span>`;
-  if (tier === 'preferred') return `<span class="chip chip-pref">优选库·免换料费</span>`;
-  if (tier === 'extended') return `<span class="chip chip-ext">扩展库 +¥20</span>`;
-  return `<span class="chip chip-unk">标准商城件</span>`;
-}
-
-function renderReportToPanel(report: ProjectCostReport, modeTitle: string): void {
-  const summaryBox = document.getElementById('kpi-summary');
-  const listBox = document.getElementById('results-container');
-  const host = getEdaHost();
-
-  if (summaryBox) {
-    const s = report.summary;
-    summaryBox.innerHTML = `
-      <div class="summary-title">${escapeHtml(modeTitle)} · ${report.boardCount}片核算 ${report.includeSmtChangeoverFee ? '(含扩展库¥20换料费)' : '(纯物料)'}</div>
-      <div class="kpi-row">
-        <div class="kpi-box">
-          <div class="k-lbl">当前芯片预估总价</div>
-          <div class="k-val">¥${s.originalTotalCostRmb.toFixed(2)}</div>
-        </div>
-        <div class="kpi-box">
-          <div class="k-lbl">安全平替后</div>
-          <div class="k-val k-good">¥${s.optimizedTotalCostRmb.toFixed(2)}</div>
-        </div>
-        <div class="kpi-box kpi-highlight">
-          <div class="k-lbl">预计综合立省</div>
-          <div class="k-val">¥${s.estimatedTotalSavingRmb.toFixed(2)} <small>(-${s.savingPercentage}%)</small></div>
-        </div>
-      </div>
-    `;
-  }
-
-  if (!listBox) return;
-
-  if (report.items.length === 0 && report.unmappedItems.length === 0) {
-    listBox.innerHTML = `<div class="empty-tip">未找到芯片或功率器件。请在原理图点击芯片、点上方【全图芯片体检】或在搜索框输入任意芯片型号/立创C编号。</div>`;
-    return;
-  }
-
-  const htmlParts: string[] = [];
-  for (const item of report.items) {
-    htmlParts.push(renderSingleItemCard(item, report.boardCount, Boolean(host)));
-  }
-
-  if (report.unmappedItems.length > 0) {
-    const unmappedRows = report.unmappedItems
-      .map(
-        (u) =>
-          `<div class="unmapped-row"><strong>[${escapeHtml(u.designators.join(','))}] ${escapeHtml(u.partName)}</strong> — ${escapeHtml(u.reason)}</div>`,
-      )
-      .join('');
-    htmlParts.push(`
-      <div class="part-card unmapped-card">
-        <div class="card-head">ℹ️ 未绑定立创编号的自定义器件 (${report.unmappedItems.length} 种)</div>
-        ${unmappedRows}
-      </div>
-    `);
-  }
-
-  listBox.innerHTML = htmlParts.join('\n');
-
-  listBox.querySelectorAll<HTMLButtonElement>('.btn-place-part').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      void placePartOntoSchematic(btn.dataset.lcsc || '', btn.dataset.mpn || '');
-    });
+  input('category').onchange = () => {
+    const category = val('category');
+    if (!category) { openCase(2); return; }
+    const profiles = PART_PROFILES_DB.filter(p => p.category === category);
+    const chosen = profiles.filter((p,i) => profiles.findIndex(t => t.functionalGroup===p.functionalGroup) === i);
+    load(chosen.map((p,i) => queryPart(p.lcscId,i)),CATEGORY_LABELS[profiles[0].category],'catalog');
+  };
+  el('live').onclick = () => void task('正在核对商城编号、阶梯价与库存…',async () => {
+    const result = await lookupForPanel(activeParts());
+    return () => { bundles=result.bundles; messages=result.notices;
+      calculate(); toast('本次取得 ' + bundles.size + ' 组商城或系统库记录'); };
   });
-
-  listBox.querySelectorAll<HTMLButtonElement>('.btn-locate-prim').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      void locatePrimitiveOnCanvas(btn.dataset.primId || '');
-    });
+  openCase(2);
+  if (!host) return;
+  el('host-tools').hidden = false; el('env').textContent = '已连接 EDA';
+  el('selected').onclick = () => void canvas(true);
+  el('scan').onclick = () => void canvas(false);
+  host.sys_MessageBus?.subscribePublic?.('jlc_cost_pilot:command', p => {
+    if (p.action === 'analyze_selected' || p.action === 'scan_all') void canvas(p.action === 'analyze_selected');
   });
-}
-
-function renderSingleItemCard(
-  item: ComponentComparisonItem,
-  boardCount: number,
-  inEdaHost: boolean,
-): string {
-  const rep = item.sourceInstance;
-  const ctxBadges: string[] = [];
-  if (rep.context.detectedInputVoltageV !== undefined) {
-    ctxBadges.push(`电路输入 Vin=${rep.context.detectedInputVoltageV}V`);
-  }
-  if (rep.context.detectedOutputVoltageV !== undefined) {
-    ctxBadges.push(`目标输出 Vout=${rep.context.detectedOutputVoltageV}V`);
-  }
-  if (rep.context.detectedControlLogicV !== undefined) {
-    ctxBadges.push(`控制电平=${rep.context.detectedControlLogicV}V`);
-  }
-  if (rep.context.isBatteryPowered) {
-    ctxBadges.push(`🔋 电池供电`);
-  }
-
-  const locateBtn =
-    inEdaHost && rep.primitiveId && !rep.primitiveId.startsWith('sim_')
-      ? `<button class="btn-mini btn-locate-prim" data-prim-id="${escapeHtml(rep.primitiveId)}" title="在原理图中高亮定位该芯片">定位</button>`
-      : '';
-
-  const priceDisplay =
-    item.estimatedOriginalUnitPriceRmb > 0
-      ? `¥${item.estimatedOriginalUnitPriceRmb.toFixed(2)}`
-      : '待开外部交互查价';
-
-  const catTitle = item.catalogName || CATEGORY_LABELS[item.category];
-  const srcSpecBar = renderSpecPillsBar(item.matchedSourceProfile, true);
-
-  const warnBox = item.originalCircuitWarning
-    ? `<div class="orig-hazard">⚠️ <strong>原芯片预警：</strong>${escapeHtml(item.originalCircuitWarning)}</div>`
-    : '';
-
-  const altCards = item.alternatives
-    .map((alt) => {
-      const c = alt.candidate;
-      const statusCls =
-        alt.safetyStatus === 'danger'
-          ? 'alt-danger'
-          : alt.safetyStatus === 'warning'
-            ? 'alt-warning'
-            : 'alt-safe';
-      const statusText =
-        alt.safetyStatus === 'danger'
-          ? '🔴 禁替防烧板'
-          : alt.safetyStatus === 'warning'
-            ? '🟡 注意参数边界'
-            : '🟢 电气适用';
-      const diffText =
-        alt.difficulty === 'pin_to_pin'
-          ? 'Pin-to-Pin 直替'
-          : alt.difficulty === 'minor_passive_tweak'
-            ? '同封装核对引脚'
-            : '异封装核对引脚';
-
-      const candPriceText =
-        c.unitPriceRmb > 0
-          ? `单价 <strong>¥${c.unitPriceRmb.toFixed(2)}</strong> <small>(百片¥${c.bulkPriceRmb.toFixed(2)})</small>`
-          : `立创综合库同类芯片`;
-
-      let saveBadge = '';
-      if (alt.safetyStatus === 'danger') {
-        saveBadge = `<span class="save-danger">参数越界禁替</span>`;
-      } else if (c.unitPriceRmb > 0 && item.estimatedOriginalUnitPriceRmb > 0) {
-        saveBadge =
-          alt.totalEstimatedSavingRmb >= 0
-            ? `<span class="save-good">${boardCount}片省 ¥${alt.totalEstimatedSavingRmb.toFixed(2)}</span>`
-            : `<span class="save-neutral">差额 ¥${Math.abs(alt.totalEstimatedSavingRmb).toFixed(2)}</span>`;
-      }
-
-      const placeActionBtn =
-        alt.safetyStatus === 'danger'
-          ? `<button class="btn-place-disabled" disabled>已拦截防烧板</button>`
-          : `<button class="btn-place-part" data-lcsc="${escapeHtml(c.lcscId)}" data-mpn="${escapeHtml(c.mpn)}">${inEdaHost ? '🎯 放置到原理图' : `复制编号 ${escapeHtml(c.lcscId)}`}</button>`;
-
-      return `
-        <div class="alt-item ${statusCls}">
-          <div class="alt-top">
-            <div>
-              <span class="status-pill pill-${alt.safetyStatus}">${statusText}</span>
-              <strong class="alt-mpn">${escapeHtml(c.mpn)}</strong>
-              <span class="alt-lcsc">${escapeHtml(c.lcscId)}</span>
-              ${c.isLiveFromLcsc ? '<span class="live-tag">商城实时</span>' : '<span class="curated-tag">精选平替</span>'}
-            </div>
-            <div>${saveBadge}</div>
-          </div>
-          <div class="alt-price-bar">
-            <span>${candPriceText}</span>
-            <span>${formatTierChip(c.smtTier)}</span>
-            <span class="chip chip-diff">${diffText}</span>
-          </div>
-          ${renderSpecPillsBar(c, false)}
-          <div class="alt-reason">🛡️ <strong>参比核验：</strong>${escapeHtml(alt.safetyReason)}</div>
-          <div class="alt-fit">💡 <strong>功能说明：</strong>${escapeHtml(c.fitScenarioSummary)}</div>
-          <div class="alt-actions">
-            <span class="brand-lbl">${escapeHtml(c.brand)}</span>
-            ${placeActionBtn}
-          </div>
-        </div>
-      `;
-    })
-    .join('\n');
-
-  return `
-    <div class="part-card">
-      <div class="card-head">
-        <div class="head-left">
-          <span class="des-pill">${escapeHtml(item.designators.join(','))}</span>
-          <strong class="src-mpn">${escapeHtml(rep.partName)}</strong>
-          ${locateBtn}
-        </div>
-        <div class="head-right">
-          <strong>${priceDisplay}</strong> ×${item.quantityPerBoard} ${formatTierChip(item.originalSmtTier)}
-        </div>
-      </div>
-      <div class="sub-meta">
-        <span class="cat-badge">${escapeHtml(catTitle)}</span>
-        ${rep.lcscId ? `<span>立创 <strong>${escapeHtml(rep.lcscId)}</strong></span>` : ''}
-        ${ctxBadges.map((b) => `<span class="ctx-pill">${escapeHtml(b)}</span>`).join('')}
-      </div>
-      ${srcSpecBar}
-      ${warnBox}
-      <div class="alt-list">
-        ${altCards || '<div class="already-best">✅ 当前芯片在同分类在售现货中已处于极高性价比档位</div>'}
-      </div>
-    </div>
-  `;
-}
-
-async function locatePrimitiveOnCanvas(primitiveId: string): Promise<void> {
-  const host = getEdaHost();
-  if (!host?.sch_SelectControl?.doSelectPrimitives || !primitiveId) return;
-  try {
-    await host.sch_SelectControl.doSelectPrimitives([primitiveId]);
-    showToast('已在原理图中高亮选中该器件');
-  } catch (err) {
-    showToast(`定位失败: ${(err as Error).message}`);
-  }
-}
-
-async function placePartOntoSchematic(lcscId: string, mpn: string): Promise<void> {
-  const host = getEdaHost();
-  if (!host?.lib_Device || !host?.sch_PrimitiveComponent?.placeComponentWithMouse) {
+  input('follow').onchange = () => { lastSignature=''; };
+  setInterval(async () => {
+    if (polling || !input('follow').checked) return;
+    polling = true;
     try {
-      await navigator.clipboard.writeText(lcscId);
-      showToast(`已复制立创商城编号 ${lcscId} (${mpn})！`);
-    } catch {
-      showToast(`推荐型号: ${mpn} (${lcscId})`);
-    }
-    return;
-  }
-
-  showToast(`正在从嘉立创综合库调取 ${mpn} (${lcscId})...`);
-  try {
-    let targetDevice: unknown;
-    if (host.lib_Device.searchByProperties) {
-      const exactList = await host.lib_Device.searchByProperties(
-        { supplierId: lcscId },
-        undefined,
-        undefined,
-        undefined,
-        3,
-        1,
-      );
-      if (Array.isArray(exactList) && exactList.length > 0) {
-        targetDevice = exactList[0];
-      }
-    }
-    if (!targetDevice && host.lib_Device.getByLcscIds) {
-      const byId = await host.lib_Device.getByLcscIds(lcscId);
-      if (byId && typeof byId === 'object') {
-        const obj = byId as Record<string, unknown>;
-        targetDevice = obj.uuid ? obj : Object.values(obj)[0];
-      }
-    }
-    if (!targetDevice && host.lib_Device.search) {
-      const searchRes = await host.lib_Device.search(lcscId, undefined, undefined, 2, 5, 1);
-      if (Array.isArray(searchRes) && searchRes.length > 0) {
-        targetDevice =
-          searchRes.find((d) => (d.supplierId || '').toUpperCase() === lcscId.toUpperCase()) ||
-          searchRes[0];
-      }
-    }
-
-    if (!targetDevice) {
-      showToast(`未在当前客户端库中找到 ${lcscId}，请确认嘉立创处于在线或半离线模式`);
-      return;
-    }
-
-    const ok = await host.sch_PrimitiveComponent.placeComponentWithMouse(targetDevice);
-    if (ok) {
-      showToast(`✅ ${mpn} (${lcscId}) 已吸附到鼠标！移到原理图画布左键点击即可放置`);
-    } else {
-      showToast('请先切换到一张打开的原理图图页窗口再执行放置');
-    }
-  } catch (err) {
-    showToast(`放置器件异常: ${(err as Error).message}`);
-  }
+      const signature = await selectionSignature();
+      if (signature && signature !== lastSignature && input('follow').checked) await canvas(true);
+      lastSignature = signature;
+    } catch { input('follow').checked=false; toast('无法读取选择，已暂停跟随'); }
+    finally { polling=false; }
+  },1000);
+  void canvas(false);
 }
-
-function applyUiOverrides(instances: SchematicComponentInstance[]): void {
-  const ov = getManualVoltageOverrides();
-  for (const inst of instances) {
-    if (ov.vin !== undefined) {
-      inst.context.detectedInputVoltageV = ov.vin;
-      inst.context.evidenceNotes.push(`面板设定电压 Vin=${ov.vin}V`);
-    }
-    if (ov.logic !== undefined) {
-      inst.context.detectedControlLogicV = ov.logic;
-      inst.context.evidenceNotes.push(`面板设定控制电平=${ov.logic}V`);
-    }
-    if (ov.battery) {
-      inst.context.isBatteryPowered = true;
-      inst.context.evidenceNotes.push('电池低功耗待机场景');
-    }
-  }
-}
-
-/** 分析当前画布选中的元器件（支持立创商城任意芯片实时拉取同类比价！） */
-async function runAnalyzeSelectedInHost(silentIfEmpty = false): Promise<void> {
-  const host = getEdaHost();
-  if (!host?.sch_SelectControl?.getAllSelectedPrimitives) {
-    if (!silentIfEmpty) showToast('当前为独立预览模式，可在上方搜索框输入任意立创商城芯片体验');
-    return;
-  }
-
-  try {
-    const selected = await host.sch_SelectControl.getAllSelectedPrimitives();
-    if (!Array.isArray(selected) || selected.length === 0) {
-      if (!silentIfEmpty) showToast('请先在原理图画布上点选一颗芯片');
-      return;
-    }
-
-    const sig = selected
-      .map((p) => p.getState_PrimitiveId?.() || '')
-      .sort()
-      .join(',');
-    if (silentIfEmpty && sig === lastSelectedSignature) {
-      return;
-    }
-    lastSelectedSignature = sig;
-
-    const allPrims = (await host.sch_PrimitiveComponent?.getAll?.('part')) || selected;
-    const allInstances: SchematicComponentInstance[] = [];
-    for (const p of allPrims) {
-      const inst = await convertEdaPrimitiveToInstance(host, p);
-      if (inst) allInstances.push(inst);
-    }
-    enrichCrossComponentContext(allInstances);
-
-    const selectedIdSet = new Set(
-      selected.map((p) => p.getState_PrimitiveId?.() || '').filter(Boolean),
-    );
-    const targetInstances = allInstances.filter((inst) => selectedIdSet.has(inst.primitiveId));
-    if (targetInstances.length === 0) {
-      for (const p of selected) {
-        const inst = await convertEdaPrimitiveToInstance(host, p);
-        if (inst) targetInstances.push(inst);
-      }
-    }
-
-    applyUiOverrides(targetInstances);
-    // 单点选中时不过滤类型（用户点哪颗查哪颗），并实时检索立创商城同类列表
-    const liveBundles = await resolveLiveBundlesInPanel(targetInstances, false);
-
-    const report = analyzeProjectComponents(targetInstances, {
-      boardCount: currentBoardCount,
-      includeSmtChangeoverFee: includeSmtFee,
-      onlyChipsAndPower: false,
-      liveBundles,
-      projectName: '画布选中器件',
-      projectSource: 'eda-selection',
-    });
-    renderReportToPanel(report, `选中芯片实时比对 (${targetInstances.length} 颗)`);
-  } catch (err) {
-    if (!silentIfEmpty) {
-      showToast(`读取选中芯片失败: ${(err as Error).message}`);
-    }
-  }
-}
-
-/** 扫描当前原理图全图所有芯片并实时拉取立创商城全库同类价格与参数对比 */
-async function runScanAllInHost(): Promise<void> {
-  const host = getEdaHost();
-  if (!host?.sch_PrimitiveComponent?.getAll) {
-    loadPresetDemoBoard('case2_24v');
-    return;
-  }
-
-  const listBox = document.getElementById('results-container');
-  if (listBox) {
-    listBox.innerHTML = `<div class="empty-tip">⏳ 正在读取原理图芯片并实时检索立创商城同类芯片价格、库存与电压电流参数...</div>`;
-  }
-
-  try {
-    const allPrims = await host.sch_PrimitiveComponent.getAll('part');
-    const instances: SchematicComponentInstance[] = [];
-    for (const p of allPrims || []) {
-      const inst = await convertEdaPrimitiveToInstance(host, p);
-      if (inst) instances.push(inst);
-    }
-    enrichCrossComponentContext(instances);
-    applyUiOverrides(instances);
-
-    const liveBundles = await resolveLiveBundlesInPanel(instances, onlyChipsMode);
-
-    const report = analyzeProjectComponents(instances, {
-      boardCount: currentBoardCount,
-      includeSmtChangeoverFee: includeSmtFee,
-      onlyChipsAndPower: onlyChipsMode,
-      liveBundles,
-      projectName: '当前原理图全图',
-      projectSource: 'eda-active-sheet',
-    });
-    renderReportToPanel(
-      report,
-      onlyChipsMode
-        ? `全图芯片实时比价 (${report.summary.totalComponents} 颗核心芯片)`
-        : `全图全器件体检 (${report.summary.totalComponents} 颗)`,
-    );
-    showToast(
-      `扫描完成：共比对 ${report.items.length} 种芯片，预计立省 ¥${report.summary.estimatedTotalSavingRmb.toFixed(2)}`,
-    );
-  } catch (err) {
-    showToast(`全图扫描失败: ${(err as Error).message}`);
-  }
-}
-
-/** 搜索框主动搜任意芯片型号 / 立创 C 编号 / 十大品类 */
-async function runQuickQueryOrCategory(queryText: string, categoryFilter: string): Promise<void> {
-  const q = queryText.trim();
-  const ov = getManualVoltageOverrides();
-
-  // 若用户输入了具体型号或立创 C 编号，不仅查内置库，还直接实时查立创商城全量芯片库拉取同类比价！
-  if (q) {
-    const listBox = document.getElementById('results-container');
-    if (listBox) {
-      listBox.innerHTML = `<div class="empty-tip">🔍 正在立创商城检索 "${escapeHtml(q)}" 及其同目录可替代芯片的价格与电压/电流规格...</div>`;
-    }
-
-    const isLcsc = /^C\d{3,10}$/i.test(q);
-    const queryInst: SchematicComponentInstance = {
-      primitiveId: 'sim_search_1',
-      sheetName: 'Search',
-      designator: '选型',
-      partName: q,
-      lcscId: isLcsc ? q.toUpperCase() : undefined,
-      pins: [],
-      context: {
-        detectedInputVoltageV: ov.vin,
-        detectedControlLogicV: ov.logic,
-        isBatteryPowered: ov.battery,
-        evidenceNotes: ov.vin ? [`设定输入电压 Vin=${ov.vin}V`] : [],
-      },
-    };
-
-    const requester = createHostLcscRequester();
-    const host = getEdaHost();
-    const liveBundles = new Map<string, LiveChipLookupBundle>();
-
-    if (requester) {
-      const b = await lookupLiveLcscChipAndPeers(queryInst, requester, 12);
-      if (b.externalPermissionBlocked && host) {
-        const permBanner = document.getElementById('perm-hint-banner');
-        if (permBanner) permBanner.style.display = 'block';
-        liveBundles.set(q.toUpperCase(), await fallbackLookupViaEdaLibDevice(host, queryInst));
-      } else if (b.sourceProfile || b.peerCandidates.length > 0) {
-        liveBundles.set(q.toUpperCase(), b);
-      }
-    }
-
-    const report = analyzeProjectComponents([queryInst], {
-      boardCount: currentBoardCount,
-      includeSmtChangeoverFee: includeSmtFee,
-      liveBundles,
-      projectName: `芯片搜索 (${q})`,
-      projectSource: 'live-search',
-    });
-
-    if (report.items.length > 0) {
-      renderReportToPanel(report, `芯片选型与同类参比: "${q}"`);
-      return;
-    }
-  }
-
-  // 按十大高频品类浏览内置经典对比组
-  let matchedProfiles = PART_PROFILES_DB;
-  if (categoryFilter && categoryFilter !== 'all') {
-    matchedProfiles = matchedProfiles.filter((p) => p.category === (categoryFilter as ComponentCategory));
-  }
-  if (q) {
-    const upper = q.toUpperCase();
-    matchedProfiles = matchedProfiles.filter(
-      (p) =>
-        p.mpn.toUpperCase().includes(upper) ||
-        p.lcscId.toUpperCase().includes(upper) ||
-        p.fitScenarioSummary.toUpperCase().includes(upper) ||
-        CATEGORY_LABELS[p.category].toUpperCase().includes(upper),
-    );
-  }
-
-  const anchorByGroup = new Map<string, (typeof PART_PROFILES_DB)[number]>();
-  for (const p of matchedProfiles) {
-    const cur = anchorByGroup.get(p.functionalGroup);
-    if (!cur || p.unitPriceRmb > cur.unitPriceRmb) {
-      anchorByGroup.set(p.functionalGroup, p);
-    }
-  }
-
-  const simInstances: SchematicComponentInstance[] = [];
-  let idx = 1;
-  for (const anchor of anchorByGroup.values()) {
-    simInstances.push({
-      primitiveId: `sim_${idx}`,
-      sheetName: 'Selector',
-      designator: `品类${idx}`,
-      partName: anchor.mpn,
-      footprint: anchor.packageName,
-      lcscId: anchor.lcscId,
-      declaredSmtTier: anchor.smtTier,
-      pins: [],
-      context: {
-        detectedInputVoltageV: ov.vin,
-        detectedControlLogicV: ov.logic,
-        isBatteryPowered: ov.battery,
-        evidenceNotes: ov.vin ? [`试算输入电压 Vin=${ov.vin}V`] : [],
-      },
-    });
-    idx += 1;
-  }
-
-  const report = analyzeProjectComponents(simInstances, {
-    boardCount: currentBoardCount,
-    includeSmtChangeoverFee: includeSmtFee,
-    projectName: CATEGORY_LABELS[categoryFilter as ComponentCategory] || '十大品类平替图谱',
-    projectSource: 'category-browser',
-  });
-  renderReportToPanel(report, '十大高频品类价格与参数比对');
-}
-
-function loadPresetDemoBoard(presetKey: string): void {
-  let demoParts: SchematicComponentInstance[] = [];
-  let title = '';
-
-  if (presetKey === 'case2_24v') {
-    title = '样例：24V工业降压与RS485板（电压/电流参比与防烧板拦截）';
-    demoParts = [
-      {
-        primitiveId: 'sim_24v_u1',
-        sheetName: 'Demo24V',
-        designator: 'U1',
-        partName: 'LM2596S-5.0',
-        footprint: 'TO-263-5',
-        lcscId: 'C29781',
-        pins: [],
-        context: {
-          detectedInputVoltageV: 24,
-          detectedOutputVoltageV: 5,
-          isBatteryPowered: false,
-          evidenceNotes: ['输入 VIN 连接 "VIN_24V" (24V)', '输出 OUT 连接 "+5V"'],
-        },
-      },
-      {
-        primitiveId: 'sim_24v_u2',
-        sheetName: 'Demo24V',
-        designator: 'U2',
-        partName: 'MAX485ESA+T',
-        footprint: 'SOP-8',
-        lcscId: 'C19738',
-        pins: [],
-        context: {
-          detectedInputVoltageV: 5,
-          isBatteryPowered: false,
-          evidenceNotes: ['供电 VCC 连接 "+5V"'],
-        },
-      },
-    ];
-  } else if (presetKey === 'case3_mos') {
-    title = '样例：3.3V STM32直驱IRF540N与无刷半桥驱动板';
-    demoParts = [
-      {
-        primitiveId: 'sim_mos_q1',
-        sheetName: 'DemoMos',
-        designator: 'Q1',
-        partName: 'IRF540NPBF',
-        footprint: 'TO-220-3',
-        lcscId: 'C2590',
-        pins: [],
-        context: {
-          detectedInputVoltageV: 12,
-          detectedControlLogicV: 3.3,
-          isBatteryPowered: false,
-          evidenceNotes: ['跨网表追踪：栅极 G 由 3.3V STM32F103 IO 直驱'],
-        },
-      },
-      {
-        primitiveId: 'sim_mos_u2',
-        sheetName: 'DemoMos',
-        designator: 'U2',
-        partName: 'IR2104STRPBF',
-        footprint: 'SOP-8',
-        lcscId: 'C23612',
-        pins: [],
-        context: {
-          detectedInputVoltageV: 12,
-          isBatteryPowered: false,
-          evidenceNotes: ['供电 VCC=12V'],
-        },
-      },
-    ];
-  } else {
-    title = '样例：12V电机控制与传感器板';
-    demoParts = [
-      {
-        primitiveId: 'sim_c1_u1',
-        sheetName: 'Demo12V',
-        designator: 'U1',
-        partName: 'TPS5430DDAR',
-        footprint: 'SOIC-8-EP',
-        lcscId: 'C9864',
-        pins: [],
-        context: {
-          detectedInputVoltageV: 12,
-          detectedOutputVoltageV: 5,
-          isBatteryPowered: false,
-          evidenceNotes: ['输入 VIN=12V'],
-        },
-      },
-      {
-        primitiveId: 'sim_c1_u3',
-        sheetName: 'Demo12V',
-        designator: 'U3',
-        partName: 'AS5047P-ATSM',
-        footprint: 'TSSOP-14',
-        lcscId: 'C962063',
-        pins: [],
-        context: {
-          detectedInputVoltageV: 5,
-          isBatteryPowered: false,
-          evidenceNotes: ['5V 供电磁编码器'],
-        },
-      },
-    ];
-  }
-
-  applyUiOverrides(demoParts);
-  const report = analyzeProjectComponents(demoParts, {
-    boardCount: currentBoardCount,
-    includeSmtChangeoverFee: includeSmtFee,
-    projectName: title,
-    projectSource: 'preset-demo',
-  });
-  renderReportToPanel(report, title);
-}
-
-function bootstrapPanel(): void {
-  const host = getEdaHost();
-  const envBadge = document.getElementById('host-env-badge');
-  if (envBadge) {
-    if (host) {
-      envBadge.textContent = '🟢 已连接嘉立创 & 立创商城库';
-      envBadge.className = 'env-badge env-live';
-    } else {
-      envBadge.textContent = '🖥️ 独立交互沙盒模式';
-      envBadge.className = 'env-badge env-sandbox';
-    }
-  }
-
-  if (host?.sys_MessageBus?.subscribePublic) {
-    try {
-      host.sys_MessageBus.subscribePublic('jlc_cost_pilot:command', (payload) => {
-        if (payload?.action === 'analyze_selected') {
-          void runAnalyzeSelectedInHost(false);
-        } else if (payload?.action === 'scan_all') {
-          void runScanAllInHost();
-        }
-      });
-    } catch {
-      // 忽略
-    }
-  }
-
-  document.getElementById('btn-scan-selected')?.addEventListener('click', () => {
-    lastSelectedSignature = '';
-    void runAnalyzeSelectedInHost(false);
-  });
-  document.getElementById('btn-scan-all')?.addEventListener('click', () => {
-    void runScanAllInHost();
-  });
-
-  const searchInput = document.getElementById('search-input') as HTMLInputElement | null;
-  const catSelect = document.getElementById('category-select') as HTMLSelectElement | null;
-
-  const triggerFilter = (): void => {
-    void runQuickQueryOrCategory(searchInput?.value || '', catSelect?.value || 'all');
-  };
-
-  document.getElementById('btn-do-search')?.addEventListener('click', triggerFilter);
-  searchInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') triggerFilter();
-  });
-  catSelect?.addEventListener('change', triggerFilter);
-
-  [
-    'sim-vin',
-    'sim-logic',
-    'sim-battery',
-    'opt-boards',
-    'opt-smt-fee',
-    'opt-only-chips',
-  ].forEach((id) => {
-    document.getElementById(id)?.addEventListener('change', () => {
-      const bVal = Number(
-        (document.getElementById('opt-boards') as HTMLSelectElement | null)?.value || '5',
-      );
-      currentBoardCount = bVal > 0 ? bVal : 5;
-      includeSmtFee = Boolean(
-        (document.getElementById('opt-smt-fee') as HTMLInputElement | null)?.checked,
-      );
-      onlyChipsMode = Boolean(
-        (document.getElementById('opt-only-chips') as HTMLInputElement | null)?.checked,
-      );
-
-      if (searchInput?.value || (catSelect && catSelect.value !== 'all')) {
-        triggerFilter();
-      } else if (host) {
-        void runScanAllInHost();
-      } else {
-        loadPresetDemoBoard('case2_24v');
-      }
-    });
-  });
-
-  document.querySelectorAll<HTMLButtonElement>('.btn-preset').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (searchInput) searchInput.value = '';
-      if (catSelect) catSelect.value = 'all';
-      loadPresetDemoBoard(btn.dataset.preset || 'case1');
-    });
-  });
-
-  const autoFollowChk = document.getElementById('chk-auto-follow') as HTMLInputElement | null;
-  const setupAutoFollow = (): void => {
-    if (autoFollowTimer) {
-      clearInterval(autoFollowTimer);
-      autoFollowTimer = null;
-    }
-    if (host && autoFollowChk?.checked) {
-      autoFollowTimer = setInterval(() => {
-        void runAnalyzeSelectedInHost(true);
-      }, 900);
-    }
-  };
-  autoFollowChk?.addEventListener('change', setupAutoFollow);
-  setupAutoFollow();
-
-  if (host) {
-    void runScanAllInHost();
-  } else {
-    loadPresetDemoBoard('case2_24v');
-  }
-}
-
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', bootstrapPanel);
-} else {
-  bootstrapPanel();
-}
+bind();

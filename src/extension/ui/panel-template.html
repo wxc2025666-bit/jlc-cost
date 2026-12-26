@@ -1,455 +1,215 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>JLC-CostPilot 实时选型平替比价与防烧板助手</title>
-  <style>
-    :root {
-      --primary: #2563eb;
-      --primary-dark: #1d4ed8;
-      --bg: #f1f5f9;
-      --card: #ffffff;
-      --text: #0f172a;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --safe-bg: #f0fdf4;
-      --safe-bd: #86efac;
-      --safe-fg: #166534;
-      --warn-bg: #fffbeb;
-      --warn-bd: #fde047;
-      --warn-fg: #92400e;
-      --danger-bg: #fef2f2;
-      --danger-bd: #fca5a5;
-      --danger-fg: #991b1b;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      padding: 10px;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
-      font-size: 12.5px;
-      background: var(--bg);
-      color: var(--text);
-      line-height: 1.45;
-    }
-    .topbar {
-      background: linear-gradient(135deg, #1e3a8a, #2563eb);
-      color: #fff;
-      padding: 10px 12px;
-      border-radius: 8px;
-      margin-bottom: 8px;
-    }
-    .topbar-row {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 6px;
-    }
-    .brand-title { font-size: 14px; font-weight: 700; letter-spacing: 0.2px; }
-    .env-badge {
-      font-size: 11px;
-      padding: 2px 7px;
-      border-radius: 99px;
-      font-weight: 600;
-    }
-    .env-live { background: rgba(34,197,94,0.25); color: #dcfce7; border: 1px solid rgba(134,239,172,0.5); }
-    .env-sandbox { background: rgba(255,255,255,0.18); color: #f8fafc; }
-    .action-row {
-      display: flex;
-      gap: 6px;
-      margin-top: 8px;
-      flex-wrap: wrap;
-      align-items: center;
-    }
-    button {
-      cursor: pointer;
-      font-family: inherit;
-      font-size: 12px;
-      border-radius: 6px;
-      border: 1px solid transparent;
-      padding: 5px 10px;
-      font-weight: 600;
-      transition: all 0.15s;
-    }
-    .btn-white { background: #fff; color: #1e40af; }
-    .btn-white:hover { background: #eff6ff; }
-    .btn-glass { background: rgba(255,255,255,0.16); color: #fff; border-color: rgba(255,255,255,0.3); }
-    .btn-glass:hover { background: rgba(255,255,255,0.26); }
-    .auto-follow-lbl {
-      margin-left: auto;
-      font-size: 11.5px;
-      display: flex;
-      align-items: center;
-      gap: 4px;
-      cursor: pointer;
-      user-select: none;
-    }
-    #perm-hint-banner {
-      display: none;
-      background: #fffbeb;
-      border: 1px solid #fde047;
-      color: #92400e;
-      border-radius: 7px;
-      padding: 7px 10px;
-      margin-bottom: 8px;
-      font-size: 11.5px;
-    }
-    .control-panel {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 9px 10px;
-      margin-bottom: 8px;
-    }
-    .search-row {
-      display: flex;
-      gap: 5px;
-      margin-bottom: 7px;
-    }
-    input[type="text"], select {
-      font-family: inherit;
-      font-size: 12px;
-      padding: 5px 7px;
-      border: 1px solid #cbd5e1;
-      border-radius: 5px;
-      background: #fff;
-      color: var(--text);
-    }
-    #search-input { flex: 1; min-width: 110px; }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-primary:hover { background: var(--primary-dark); }
-    .sim-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      align-items: center;
-      font-size: 11.5px;
-      color: var(--muted);
-      padding-top: 5px;
-      border-top: 1px dashed var(--border);
-    }
-    .sim-grid select { padding: 2px 5px; font-size: 11.5px; }
-    .preset-bar {
-      display: flex;
-      gap: 5px;
-      flex-wrap: wrap;
-      margin-top: 6px;
-      padding-top: 6px;
-      border-top: 1px dashed var(--border);
-      align-items: center;
-    }
-    .btn-preset {
-      background: #f8fafc;
-      border-color: #cbd5e1;
-      color: #334155;
-      padding: 3px 7px;
-      font-size: 11px;
-      font-weight: 500;
-    }
-    .btn-preset:hover { background: #e0f2fe; border-color: #7dd3fc; color: #0369a1; }
-    #kpi-summary {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 10px;
-      margin-bottom: 8px;
-    }
-    .summary-title { font-size: 11.5px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
-    .kpi-row { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: 6px; }
-    .kpi-box { background: #f8fafc; border-radius: 6px; padding: 6px 8px; border: 1px solid #e2e8f0; }
-    .kpi-highlight { background: #ecfdf5; border-color: #a7f3d0; }
-    .k-lbl { font-size: 11px; color: var(--muted); }
-    .k-val { font-size: 15px; font-weight: 700; margin-top: 1px; }
-    .k-good, .kpi-highlight .k-val { color: #15803d; }
-    .part-card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-      margin-bottom: 10px;
-      box-shadow: 0 1px 2px rgba(15,23,42,0.04);
-    }
-    .card-head {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 4px;
-    }
-    .des-pill {
-      background: #dbeafe;
-      color: #1d4ed8;
-      font-weight: 700;
-      padding: 1px 6px;
-      border-radius: 4px;
-      margin-right: 4px;
-    }
-    .src-mpn { font-size: 13.5px; }
-    .btn-mini {
-      padding: 1px 6px;
-      font-size: 11px;
-      background: #eff6ff;
-      color: #1d4ed8;
-      border-color: #bfdbfe;
-      margin-left: 4px;
-    }
-    .sub-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 5px;
-      margin: 5px 0 6px;
-      font-size: 11px;
-      color: var(--muted);
-      align-items: center;
-    }
-    .cat-badge {
-      background: #eef2ff;
-      color: #3730a3;
-      padding: 1px 6px;
-      border-radius: 4px;
-      font-weight: 600;
-    }
-    .ctx-pill {
-      background: #e0f2fe;
-      color: #0369a1;
-      padding: 1px 6px;
-      border-radius: 4px;
-      font-weight: 600;
-    }
-    /* 核心“多少伏、多少安”参比胶囊样式 */
-    .spec-pills-wrap {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      margin: 5px 0 7px;
-    }
-    .spec-pill {
-      background: #ffffff;
-      border: 1px solid #cbd5e1;
-      color: #0f172a;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-size: 11px;
-      line-height: 1.3;
-    }
-    .spec-pill em {
-      font-style: normal;
-      color: #64748b;
-      margin-right: 2px;
-    }
-    .spec-pill-src {
-      background: #f8fafc;
-      border-color: #93c5fd;
-      color: #1e3a8a;
-    }
-    .spec-pill-lowstock {
-      background: #fef2f2;
-      border-color: #f87171;
-      color: #b91c1c;
-    }
-    .orig-hazard {
-      background: var(--danger-bg);
-      border-left: 3px solid #dc2626;
-      color: var(--danger-fg);
-      padding: 6px 8px;
-      border-radius: 4px;
-      font-size: 11.5px;
-      margin-bottom: 8px;
-    }
-    .alt-list { display: flex; flex-direction: column; gap: 7px; }
-    .alt-item {
-      border: 1px solid var(--border);
-      border-radius: 7px;
-      padding: 8px 9px;
-    }
-    .alt-safe { background: var(--safe-bg); border-color: var(--safe-bd); }
-    .alt-warning { background: var(--warn-bg); border-color: var(--warn-bd); }
-    .alt-danger { background: var(--danger-bg); border-color: var(--danger-bd); opacity: 0.92; }
-    .alt-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 4px;
-      margin-bottom: 4px;
-    }
-    .status-pill {
-      font-size: 11px;
-      font-weight: 700;
-      padding: 1px 6px;
-      border-radius: 4px;
-      margin-right: 4px;
-    }
-    .pill-safe { background: #dcfce7; color: var(--safe-fg); }
-    .pill-warning { background: #fef3c7; color: var(--warn-fg); }
-    .pill-danger { background: #fee2e2; color: var(--danger-fg); }
-    .alt-mpn { font-size: 13px; }
-    .alt-lcsc { font-family: monospace; color: #2563eb; font-weight: 600; margin-left: 4px; }
-    .live-tag {
-      font-size: 10px;
-      background: #dbeafe;
-      color: #1e40af;
-      padding: 0 5px;
-      border-radius: 3px;
-      margin-left: 4px;
-    }
-    .curated-tag {
-      font-size: 10px;
-      background: #fae8ff;
-      color: #86198f;
-      padding: 0 5px;
-      border-radius: 3px;
-      margin-left: 4px;
-    }
-    .save-good { color: #15803d; font-weight: 700; font-size: 12px; }
-    .save-neutral { color: #475569; font-size: 11.5px; }
-    .save-danger { color: #dc2626; font-weight: 700; font-size: 11.5px; }
-    .alt-price-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      align-items: center;
-      margin-bottom: 4px;
-      font-size: 11.5px;
-    }
-    .chip {
-      font-size: 10.5px;
-      padding: 1px 6px;
-      border-radius: 4px;
-      font-weight: 600;
-    }
-    .chip-basic { background: #dcfce7; color: #166534; }
-    .chip-pref { background: #d1fae5; color: #065f46; }
-    .chip-ext { background: #ffedd5; color: #9a3412; }
-    .chip-unk, .chip-diff { background: #e2e8f0; color: #334155; }
-    .alt-reason, .alt-fit {
-      font-size: 11.5px;
-      margin-top: 3px;
-      color: #1e293b;
-    }
-    .alt-actions {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: 7px;
-      padding-top: 6px;
-      border-top: 1px solid rgba(0,0,0,0.06);
-    }
-    .brand-lbl { font-size: 11px; color: var(--muted); font-weight: 600; }
-    .btn-place-part {
-      background: #16a34a;
-      color: #fff;
-      padding: 4px 10px;
-      font-size: 11.5px;
-    }
-    .btn-place-part:hover { background: #15803d; }
-    .btn-place-disabled {
-      background: #fecaca;
-      color: #991b1b;
-      padding: 4px 9px;
-      font-size: 11px;
-      cursor: not-allowed;
-    }
-    .empty-tip { text-align: center; color: var(--muted); padding: 26px 14px; background: #fff; border-radius: 8px; }
-    .unmapped-row { font-size: 11.5px; color: var(--muted); margin-top: 4px; }
-    #toast-bar {
-      position: fixed;
-      bottom: 12px;
-      left: 12px;
-      right: 12px;
-      background: rgba(15,23,42,0.92);
-      color: #fff;
-      padding: 8px 12px;
-      border-radius: 7px;
-      font-size: 12px;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s;
-      z-index: 999;
-    }
-    #toast-bar.visible { opacity: 1; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JLC-CostPilot · 电路选型审查</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#14283e;--dim:#556a80;--line:#dce5ed;--teal:#007867;--blue:#1859ac;--red:#b12930;--amber:#925400;--soft:#f4f7fa}
+body{margin:0;color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;background:#eef3f7;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit;min-width:0}
+button,select,.upload{border:1px solid #cfdbe5;background:white;padding:7px 11px;border-radius:7px;cursor:pointer;transition:background .15s,border-color .15s}
+button:hover,.upload:hover,select:hover{background:#f3faf9;border-color:#2c8c82}
+button:disabled{cursor:default;color:#687888;background:#f1f4f7;border-color:var(--line)}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible,.upload:focus-within{outline:3px solid #24aecc;outline-offset:2px}
+button,select,summary,.upload{touch-action:manipulation}
+input[type=checkbox]{accent-color:var(--teal);width:15px;height:15px;margin:0}
+h1,h2,h3,p{margin:0} h1{font-size:23px;letter-spacing:-.4px} h2{font-size:17px} h3{font-size:14px}
+.flex,header .wrap,.brand,.actions,.row,.control,.flag,.filters,.split{display:flex;align-items:center;gap:9px}
+.split,header .wrap{justify-content:space-between}
+.wrap{max-width:1360px;padding:0 32px;margin:auto}
+header{background:#10273e;color:white}
+header .wrap{min-height:68px;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}
+.brand{font-size:20px;font-weight:700;letter-spacing:-.4px}
+.brand svg{width:35px;height:35px}
+.brand span{color:#7ae1c3}
+.version{color:#a7bece;font:12px Consolas,monospace;letter-spacing:.4px;border-left:1px solid #405569;padding-left:12px;margin-left:6px}
+header button{color:#fff;background:#1f3b55;border-color:#486078}
+header button:hover{background:#294861;color:white}
+.actions{flex-wrap:wrap;font-size:13px}
+.env{font-size:13px;color:#ceebe6;padding-right:8px}
+.env:before{content:"";display:inline-block;background:#68dcb5;width:7px;height:7px;border-radius:50%;margin-right:7px}
+main.wrap{display:grid;grid-template-columns:262px minmax(0,1fr);gap:24px;align-items:start;padding-top:24px;padding-bottom:32px}
+aside,.block,.part,.summary{background:white;border:1px solid var(--line);border-radius:13px;box-shadow:0 2px 4px #17345104}
+aside{overflow:hidden}
+section.controlbox{padding:18px;border-bottom:1px solid var(--line)}
+section.controlbox:last-child{border:0}
+.label,small,.micro{color:var(--dim);font-size:12px}
+.label{font-size:13px;display:block;font-weight:600;margin-bottom:9px}
+.presets{display:grid;gap:5px}
+.preset{display:flex;align-items:center;gap:10px;text-align:left;background:transparent;border-color:transparent;padding:10px 9px;font-weight:500}
+.preset em{font:12px Consolas,monospace;color:#597084;background:#eef3f8;padding:4px 6px;border-radius:5px}
+.preset.active{background:#e5f5f0;border-color:#b9e2d6;color:#006957;font-weight:650}
+.preset.active em{color:white;background:var(--teal)}
+.upload,.primary{display:block;text-align:center;background:#007565;border-color:#007565;color:#fff;font-weight:600}
+.upload:hover,.primary:hover{background:#005c50;color:white}
+.upload{margin-top:12px;position:relative;padding:9px 12px}
+.upload input{width:1px;height:1px;opacity:0;position:absolute}
+.search{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;margin-top:9px}
+.search input{border:1px solid #cddae4;padding:8px 9px;border-radius:7px}
+.controlbox select{width:100%;font-size:13px}
+.flag{font-size:13px;cursor:pointer;margin-top:10px}
+.control{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.control label{font-size:12px;color:var(--dim)}
+.control select{margin-top:4px;padding:7px;color:var(--ink)}
+details>summary{cursor:pointer;color:var(--dim);font-size:13px}
+aside details[open]>summary{margin-bottom:10px}
+.guide{font-size:12px;color:var(--dim);margin-top:10px}
+.hero{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:15px}
+.kicker{font:600 11px/1.8 Consolas,monospace;color:var(--teal);letter-spacing:1.6px}
+.tabs{padding:4px;background:#e1e9ef;border-radius:9px;display:flex;gap:3px}
+.tabs button{background:none;border:1px solid transparent;font-size:13px;font-weight:600;padding:6px 16px;color:var(--dim)}
+.tabs .active{background:#fff;box-shadow:0 1px 3px #1d35451a;color:var(--ink)}
+.summary{padding:20px 22px;display:grid;grid-template-columns:1.02fr 1.05fr 1fr;gap:18px;align-items:center}
+.metric+.metric{border-left:1px solid var(--line);padding-left:22px}
+.metric b{font-size:27px;letter-spacing:-1px;display:block;line-height:1.4}
+.metric small{display:block;margin-top:2px}
+.metric .saving{color:var(--teal)}
+.metric .saving b{font-size:32px;display:inline}
+.percent{background:#e2f5ed;color:#007865;font-weight:600;border-radius:5px;padding:3px 6px;font-size:12px;white-space:nowrap}
+.bar{border-radius:3px;height:8px;background:#c2d2df;overflow:hidden;margin:7px 0 3px}
+.bar i{display:block;height:100%;background:#168c78;border-radius:3px}
+.caption{font-size:12px;color:var(--dim);padding:9px 1px;line-height:1.7}
+.filters{gap:8px;flex-wrap:wrap;margin:10px 0 12px}
+.filters button{font-size:13px;font-weight:600;background:transparent;border:1px solid transparent;padding:6px 10px;color:var(--dim)}
+.filters .active{background:#183650;color:white}
+.filters .alert:not(.active){color:var(--red)}
+.filters .find{margin-left:auto;padding:7px 10px;border:1px solid #cedbe6;border-radius:7px;font-size:13px;width:165px}
+.part{margin-bottom:12px;overflow:hidden}
+.part>summary{list-style:none;display:flex;align-items:center;gap:12px;padding:15px 18px;color:var(--ink)}
+.part>summary::-webkit-details-marker{display:none}
+.part>summary:after{content:"+";font-size:21px;color:#60798e}
+.part[open]>summary:after{content:"−"}
+.part[open]>summary{border-bottom:1px solid var(--line)}
+.ref{background:#e7eff8;color:#245a93;border-radius:7px;min-width:43px;max-width:22%;text-align:center;padding:9px 7px;font:700 16px Consolas,monospace;overflow-wrap:anywhere}
+.name{min-width:0;flex:1;overflow-wrap:anywhere}
+.name strong{font-size:16px;display:block}
+.price{text-align:right}
+.price b{display:block;font-size:15px}
+.green{color:var(--teal)}
+.red{color:var(--red)}
+.body{padding:15px 18px}
+.evidence{padding:10px 12px;border-radius:7px;background:#f2f6fa;color:#355169;font-size:13px;margin-bottom:12px;overflow-wrap:anywhere}
+.evidence b{color:#153b60}
+.hazard,.notice{background:#fff0ee;color:#9f282c;padding:11px 14px;border-radius:7px;margin-bottom:10px;font-size:13px;overflow-wrap:anywhere}
+.notice{background:#fff6e4;color:#804909}
+.strip{display:flex;flex-wrap:wrap;gap:7px;margin:5px 0 9px}
+.chip,.badge{background:#edf3f7;color:#3c566f;padding:3px 7px;font-size:12px;border-radius:5px;display:inline-block}
+.badge{font-weight:600;white-space:nowrap}
+.safe{color:#006958;background:#e1f5ed}
+.danger{color:#ae2730;background:#ffebea}
+.warning{color:var(--amber);background:#fff2d6}
+.alt{padding:12px 0;border-top:1px solid var(--line)}
+.alt:last-child{padding-bottom:0}
+.alt .row{flex-wrap:wrap;gap:7px}
+.alt strong{font:700 15px/1.5 Consolas,monospace;overflow-wrap:anywhere}
+.alt .result{margin-left:auto;font-weight:650;font-size:13px}
+.alt .reason{margin-top:5px;font-size:13px;color:#475e71;overflow-wrap:anywhere}
+.alt .reason.red{color:var(--red)}
+.alt details{margin-top:7px}
+.alt details[open]{background:var(--soft);padding:10px 12px;border-radius:8px}
+.alt details p{font-size:13px;margin-top:7px;overflow-wrap:anywhere}
+.alt details .row{margin-top:10px}
+a{color:#1559a1;text-decoration:none}a:hover{text-decoration:underline}
+.outline{font-size:12px;padding:4px 9px;color:var(--blue)}
+.block{padding:20px;overflow-wrap:anywhere}
+.scale{margin:0 0 15px}
+.scale .split{margin:12px 0 7px}
+.track{width:100%;display:grid;align-items:center;text-align:left;grid-template-columns:142px 1fr 46px 62px;gap:10px;height:23px;padding:0 6px;background:transparent;border:0;font:12px/1.3 Consolas,"Microsoft YaHei",monospace}
+.track:hover{background:#edf3f8}
+.track span:first-child{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.track b,.track em{text-align:right;font-style:normal}
+.rail{position:relative;height:8px;border-radius:2px;background:#edf2f6}
+.rail i{display:block;height:100%;background:currentColor;opacity:.83;border-radius:2px}
+.rail u{position:absolute;border-left:2px dashed #36445b;height:21px;top:-6px}
+@media(max-width:540px){.track{grid-template-columns:106px 1fr 34px 50px;gap:3px;font-size:11px;padding:0}.chip{overflow-wrap:anywhere}}
+.skip{border-top:1px solid var(--line);padding-top:8px;margin-top:10px}
+footer{color:var(--dim);font-size:12px;line-height:1.8;padding:3px 1px 20px}
+#toast-bar{position:fixed;bottom:20px;max-width:90vw;left:50%;transform:translateX(-50%);padding:12px 17px;background:#10273e;color:#fff;border-radius:8px;pointer-events:none;opacity:0;z-index:10}
+#toast-bar.visible{opacity:1}
+[hidden]{display:none!important}
+@media(max-width:1030px){
+.wrap{padding:0 17px}main.wrap{grid-template-columns:223px minmax(0,1fr);gap:15px}
+section.controlbox{padding:14px}.summary{gap:10px;padding:14px}.metric+.metric{padding-left:12px}
+.metric .saving b,.metric b{font-size:23px}.filters{gap:4px}.filters button{padding:5px 7px}
+}
+@media(max-width:820px){
+main.wrap{display:block;padding-top:10px}.wrap{padding:0 12px}
+header .wrap{min-height:50px}.brand{font-size:17px}.brand svg{width:28px;height:28px}
+.actions{gap:6px;font-size:12px}.actions button{padding:5px 8px}.env,.version{display:none}
+aside{margin-bottom:14px}section.controlbox{padding:10px 12px}.presets{grid-template-columns:repeat(4,1fr);gap:3px}
+.preset{padding:6px 2px;justify-content:center;font-size:12px}.preset em,.compact-hide{display:none}
+.upload{margin-top:6px;padding:6px;font-size:13px}
+section.lookup{display:grid;grid-template-columns:1fr 2fr;gap:7px;align-items:center}
+.search{margin:0}.search input,.controlbox select{font-size:12px;padding:7px 6px}.search button{font-size:12px}
+.flags{display:flex;gap:12px;flex-wrap:wrap}.flag{margin-top:0;font-size:12px}
+.controlbox.options{display:grid;grid-template-columns:auto 1fr;align-items:start;gap:8px}
+.controlbox.options details{grid-column:1/-1}.controlbox.options details[open]{margin-top:5px}
+.kicker{display:none}.hero{margin-bottom:9px;gap:6px}h1{font-size:17px}.tabs button{font-size:12px;padding:4px 10px}
+.summary{padding:12px;gap:8px}.metric .saving b,.metric b{font-size:20px}.metric+.metric{padding-left:9px}
+.metric small,.micro,small{font-size:11px}.caption{padding:6px 0;font-size:11px}
+.filters{margin:5px 0 9px;gap:3px}.filters button{font-size:12px}.filters .find{width:112px;font-size:12px}
+.part>summary{padding:12px;gap:8px}.body{padding:12px}.ref{font-size:14px;min-width:34px}.name strong,.price b{font-size:14px}
+.alt .result{font-size:12px}.alt strong{font-size:14px}.alt .row{gap:6px}.alt .reason{font-size:12px}
+}
+@media(max-width:540px){.filters .find{flex:1;min-width:85px}.percent{padding:1px 4px;font-size:11px}.metric .saving b{display:block}.metric small{font-size:11px}.metric .hide-small,.hide-small{display:none}.presets{grid-template-columns:1fr 1fr}.preset{padding:4px}.controlbox.options{display:block}.controlbox.options details{margin-top:8px}.flags{gap:9px}.name small{display:block}.summary{gap:5px;padding:9px}.metric+.metric{padding-left:7px}.metric .saving b,.metric b{font-size:18px}.hero{flex-wrap:wrap}.part>summary{gap:6px}.filters .find{display:none}.alt .result{margin-left:0}.alt .row{gap:5px}.price b{font-size:13px}.chip{font-size:11px}}
+</style>
 </head>
 <body>
-  <div class="topbar">
-    <div class="topbar-row">
-      <div class="brand-title">💰 JLC-CostPilot 芯片实时比价与参比</div>
-      <span id="host-env-badge" class="env-badge env-sandbox">检测环境中...</span>
-    </div>
-    <div class="action-row">
-      <button id="btn-scan-selected" class="btn-white">🎯 比对选中芯片</button>
-      <button id="btn-scan-all" class="btn-glass">📋 全图芯片实时体检</button>
-      <label class="auto-follow-lbl" title="开启后在原理图点击任意芯片，本面板自动实时拉取立创商城同类比价">
-        <input type="checkbox" id="chk-auto-follow" checked /> 自动跟随点选
-      </label>
-    </div>
-  </div>
-
-  <div id="perm-hint-banner">
-    💡 <strong>开启实时单价与库存提示：</strong>当前已通过免权限综合库为您列举同类芯片与电压/电流规格。前往【扩展管理器】为本插件打开<strong>“允许外部交互”</strong>开关并重开面板，即可同步显示立创商城实时人民币单价与现货库存！
-  </div>
-
-  <div class="control-panel">
-    <div class="search-row">
-      <select id="category-select" title="按十大高频芯片品类浏览">
-        <option value="all">全部十大品类</option>
-        <option value="dcdc_regulator">1. DC-DC 降压/升压</option>
-        <option value="ldo_regulator">2. LDO 线性稳压器</option>
-        <option value="motor_gate_driver">3. 电机 / 半桥驱动</option>
-        <option value="usb_uart_bridge">4. USB 转串口芯片</option>
-        <option value="bus_transceiver">5. RS485 / CAN 收发</option>
-        <option value="power_mosfet">6. 功率开关 MOS 管</option>
-        <option value="opamp_current_sense">7. 运放 / 电流采样</option>
-        <option value="battery_pd_power">8. 锂电 / PD 诱骗</option>
-        <option value="smt_passive_diode">9. 基础库阻容二极管</option>
-        <option value="mcu_controller">10. MCU / 编码器芯片</option>
-      </select>
-      <input type="text" id="search-input" placeholder="搜立创商城任意芯片型号或C编号 (如 DRV8874 / INA240)" />
-      <button id="btn-do-search" class="btn-primary">商城比价</button>
-    </div>
-
-    <div class="sim-grid">
-      <select id="sim-vin" title="设定或覆盖输入电源电压，实时观察防烧板红绿灯拦截">
-        <option value="">输入电压: 自动读图</option>
-        <option value="5">Vin = 5V (USB)</option>
-        <option value="12">Vin = 12V</option>
-        <option value="24">Vin = 24V (工业母线)</option>
-        <option value="36">Vin = 36V</option>
-      </select>
-      <select id="sim-logic" title="设定 MCU GPIO 驱动电平">
-        <option value="">控制电平: 自动</option>
-        <option value="3.3">3.3V IO</option>
-        <option value="5">5.0V IO</option>
-      </select>
-      <select id="opt-boards" title="目标打样/生产片数">
-        <option value="5" selected>5片打样</option>
-        <option value="20">20片</option>
-        <option value="100">100片批量</option>
-      </select>
-      <label style="display:flex;align-items:center;gap:2px;cursor:pointer;" title="全图扫描时自动跳过排针端子和普通阻容，只聚焦核心芯片与功率管">
-        <input type="checkbox" id="opt-only-chips" checked /> 仅看芯片
-      </label>
-      <label style="display:flex;align-items:center;gap:2px;cursor:pointer;">
-        <input type="checkbox" id="opt-smt-fee" checked /> 含¥20换料费
-      </label>
-      <label style="display:flex;align-items:center;gap:2px;cursor:pointer;">
-        <input type="checkbox" id="sim-battery" /> 电池待机
-      </label>
-    </div>
-
-    <div class="preset-bar">
-      <span style="font-size:11px;color:#64748b;">快速演示:</span>
-      <button class="btn-preset" data-preset="case2_24v">24V高压防烧板</button>
-      <button class="btn-preset" data-preset="case1">12V电机与传感器降本</button>
-      <button class="btn-preset" data-preset="case3_mos">3.3V直驱MOS预警</button>
-    </div>
-  </div>
-
-  <div id="kpi-summary"></div>
-  <div id="results-container"></div>
-  <div id="toast-bar"></div>
-
-  <!-- __INLINE_PANEL_BUNDLE__ -->
+<header><div class="wrap">
+<div class="brand"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#75e1c1"/><g stroke="#0d3b42" stroke-width="2.6" stroke-linecap="round"><path d="M9 11h9l9 9v5M9 25v-5l5-5M20 11h7"/><circle cx="9" cy="11" r="2.2" fill="#75e1c1"/><circle cx="9" cy="25" r="2.2" fill="#75e1c1"/><circle cx="27" cy="25" r="2.2" fill="#75e1c1"/></g></svg>
+<div>JLC<span> CostPilot</span></div><div class="version">v1.2.0</div></div>
+<div class="actions"><span id="env" class="env">本地分析</span><button id="export-csv">导出清单</button><button id="export-json">导出 JSON</button></div>
+</div></header>
+<main class="wrap">
+<aside>
+<section class="controlbox" id="host-tools" hidden><div class="row"><button id="selected" class="primary">比对选中</button><button id="scan">扫描图页</button></div><label class="flag"><input id="follow" type="checkbox">跟随画布点选</label></section>
+<section class="controlbox">
+<span class="label compact-hide">示例工程</span>
+<div class="presets">
+<button data-case="1" class="preset"><em>01</em>12V 电机降本</button>
+<button data-case="2" class="preset"><em>02</em>24V 降压审查</button>
+<button data-case="3" class="preset"><em>03</em>3.3V 栅极驱动</button>
+<button data-case="4" class="preset"><em>04</em>电池与未知器件</button>
+</div>
+<label class="upload">＋ 导入 .esch2 原理图<input id="upload" type="file" multiple accept=".esch2,.esym2,.edev2,.efoo2,.epcb2"></label>
+<p class="guide compact-hide">可多选同一工程的图页和库文件。导入后在本机解析。</p>
+</section>
+<section class="controlbox lookup">
+<span class="label compact-hide">单器件比价</span>
+<select id="category" aria-label="按品类浏览"><option value="">浏览品类</option></select>
+<form class="search" id="search"><input aria-label="输入型号或编号" id="query" placeholder="型号或 C 编号" required><button class="primary">查询</button></form>
+</section>
+<section class="controlbox options">
+<span class="label compact-hide">核算条件</span>
+<div class="flags">
+<label class="flag"><input id="smt" type="checkbox" checked>换料费 ¥20 / 种</label>
+<label class="flag"><input id="pin" type="checkbox">仅同引脚候选</label>
+<label class="flag"><input id="chips" type="checkbox">仅芯片与功率管</label>
+</div>
+<details id="sim"><summary>模拟电压与供电</summary>
+<div class="control">
+<label>输入电压<select id="vin"><option value="">读图</option><option>3.3</option><option>5</option><option>12</option><option>24</option><option>36</option><option>48</option></select></label>
+<label>驱动电平<select id="logic"><option value="">读图</option><option>1.8</option><option>3.3</option><option>5</option><option>10</option><option>12</option></select></label>
+</div>
+<label class="flag"><input id="battery" type="checkbox">电池待机</label>
+<div class="guide">试算仅覆盖当前展开的位号。读取其他工程时自动清除。</div>
+</details>
+</section>
+<section class="controlbox"><button id="live">从商城更新报价</button><div class="guide">仅在点击后向嘉立创查询当前物料的 C 编号或型号。<span class="compact-hide">不发送网络名与图纸。</span></div></section>
+</aside>
+<div style="min-width:0">
+<div class="hero"><div><div class="kicker" id="kicker">DESIGN REVIEW</div><h1 id="title">电路选型审查</h1></div>
+<div class="tabs" aria-label="生产板数"><button data-n="5">5 片</button><button data-n="20">20 片</button><button data-n="100">100 片</button></div></div>
+<div id="status" role="status" hidden class="notice"></div>
+<div id="summary" aria-live="polite"></div>
+<div id="filters" class="filters"></div>
+<div id="results"></div>
+<footer>按已计价物料与采购倍数估算。换料费为可关闭的情景假设，未含改版、运费、损耗和加工费。初筛通过仍需核对数据手册、引脚与热设计。<br>JLC-CostPilot · <span>#嘉立创EDA AI生态热身赛</span></footer>
+</div>
+</main>
+<div id="toast-bar" role="status"></div>
+<!-- __INLINE_PANEL_BUNDLE__ -->
 </body>
 </html>

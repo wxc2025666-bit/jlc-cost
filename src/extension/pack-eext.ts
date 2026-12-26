@@ -5,7 +5,7 @@
  * 1. 使用 esbuild 将 `src/extension/index.ts` 打包为嘉立创沙盒规范的 IIFE (`globalName: 'edaEsbuildExportName'`) -> `dist/index.js`；
  * 2. 使用 esbuild 将 `src/extension/panel-app.ts`（含完整十大品类图谱与防烧板引擎）打包并内联注入 `panel-template.html` -> `iframe/panel.html`；
  * 3. 使用纯 Node `zlib.deflateRawSync` + 标准 CRC32 组装跨平台 ZIP 归档，输出：
- *    - `release/jlc-cost-pilot-v1.0.0.eext`（可直接导入嘉立创 EDA 专业版 V4.1+ 扩展管理器）
+ *    - `release/jlc-cost-pilot-v<version>.eext`（可直接导入嘉立创 EDA 专业版 V4.1+ 扩展管理器）
  *    - `release/panel-preview.html`（独立单文件可视化交互预览面板）
  */
 
@@ -113,6 +113,7 @@ export async function packEasyEdaExtension(): Promise<{
 
   // 1. 编译插件宿主入口脚本 -> dist/index.js (globalName: edaEsbuildExportName)
   const mainBuild = await esbuild.build({
+    absWorkingDir: projectRoot,
     entryPoints: [path.join(extSrcDir, 'index.ts')],
     bundle: true,
     write: false,
@@ -125,7 +126,16 @@ export async function packEasyEdaExtension(): Promise<{
   const mainJsCode = mainBuild.outputFiles[0].text;
 
   // 2. 编译侧边栏前端脚本 -> 内联注入 panel.html
+  const examples = path.join(projectRoot, 'examples');
+  const demoSheets = [1, 2, 3, 4].map(id => {
+    const folder = fs.readdirSync(examples).find(folder => folder.startsWith('case' + id + '-'));
+    if (!folder) throw new Error('缺少演示原理图 ' + id);
+    return fs.readFileSync(path.join(examples, folder, 'schematic.esch2'), 'utf8');
+  });
   const panelBuild = await esbuild.build({
+    absWorkingDir: projectRoot,
+    define: { DEMO_SHEETS: JSON.stringify(demoSheets) },
+    external: ['fs', 'path'],
     entryPoints: [path.join(extSrcDir, 'panel-app.ts')],
     bundle: true,
     write: false,
@@ -139,15 +149,15 @@ export async function packEasyEdaExtension(): Promise<{
   const htmlTemplate = fs.readFileSync(
     path.join(extSrcDir, 'ui/panel-template.html'),
     'utf8',
-  );
+  ).replace(/\r\n/g, '\n');
   // 防止 bundle 字符串中的 `</script>` 提前截断 HTML script 标签
   const safeInlineScript = panelJsCode.replace(/<\/script>/gi, '<\\/script>');
   const finalPanelHtml = htmlTemplate.replace(
     '<!-- __INLINE_PANEL_BUNDLE__ -->',
-    `<script>\n${safeInlineScript}\n</script>`,
+    () => `<script>\n${safeInlineScript}\n</script>`,
   );
 
-  const extJsonStr = fs.readFileSync(path.join(extSrcDir, 'extension.json'), 'utf8');
+  const extJsonStr = fs.readFileSync(path.join(extSrcDir, 'extension.json'), 'utf8').replace(/\r\n/g, '\n');
   const extManifest = JSON.parse(extJsonStr) as { name: string; version: string };
 
   const extReadme = `# ${extManifest.name} v${extManifest.version}\n\n嘉立创 EDA 专业版实时元器件平替比价与防烧板助手扩展包。\n导入方法：打开嘉立创 EDA 专业版 -> 顶部菜单【高级 / 设置】 -> 【扩展管理器】 -> 【导入】选择本 .eext 文件。\n`;
