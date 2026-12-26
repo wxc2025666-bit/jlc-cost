@@ -42,12 +42,12 @@ describe('立创商城全量芯片属性解析与芯片聚焦过滤测试', () =
     assert.ok(profile);
     assert.equal(profile.specs.minVinV, 4.5);
     assert.equal(profile.specs.maxVinV, 37);
-    assert.equal(profile.specs.maxCurrentA, 6);
+    assert.equal(profile.specs.maxCurrentA, undefined, '峰值电流不能当作持续电流');
     assert.equal(profile.stockCount, 2);
 
     const pills = profile.specs.paramHighlights || [];
     assert.ok(pills.some((p) => p.label === '适用电压' && p.value === '4.5V~37V'));
-    assert.ok(pills.some((p) => p.label === '最大电流' && p.value === '6A'));
+    assert.ok(pills.some((p) => p.label === '峰值电流' && p.value === '6A'));
     assert.ok(pills.some((p) => p.label === '导通内阻' && p.value === '200mΩ'));
 
     // 验证库存仅剩 2 颗时自动触发断货预警

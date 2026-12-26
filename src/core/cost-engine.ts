@@ -10,6 +10,7 @@ import {
 } from './knowledge-base';
 import {
   isChipOrPowerSemiconductor,
+  getTierPrice,
   LiveChipLookupBundle,
 } from './live-lcsc-client';
 import {
@@ -30,8 +31,10 @@ export const JLCPCB_EXTENDED_PART_FEE_RMB = 20.0;
 
 /** 成本分析运行选项 */
 export interface CostAnalysisOptions {
-  /** 目标生产板数（默认嘉立创打样 5 片；≥50 片自动采用批量阶梯单价） */
+  /** 目标生产板数（默认 5 片，按实际订购量查阶梯价） */
   boardCount?: number;
+  pinOnly?: boolean;
+  notices?: string[];
   /** 是否计入嘉立创 SMT 扩展库换料费（默认 true） */
   includeSmtChangeoverFee?: boolean;
   /** 是否仅聚焦芯片与功率半导体（跳过排针/端子/零散无源杂项，默认 false 保持全量，插件全图模式默认开启） */
@@ -49,11 +52,6 @@ export function hasExtendedChangeoverFee(tier: SmtLibraryTier): boolean {
   return tier === 'extended';
 }
 
-/** 根据生产板数选择小批量单价或百片阶梯单价 */
-function pickEffectiveUnitPrice(profile: PartSpecProfile, boardCount: number, qtyPerBoard: number): number {
-  const totalPieces = boardCount * qtyPerBoard;
-  return totalPieces >= 100 ? profile.bulkPriceRmb : profile.unitPriceRmb;
-}
 
 /**
  * 检查原器件本身在当前电路上下文中是否已存在致命设计隐患（如 3.3V 直推 IRF540N、电池待机用 AMS1117、耐压不足）
@@ -75,7 +73,7 @@ export function detectOriginalPartHazard(
     ctx.detectedInputVoltageV > profile.specs.maxVinV
   ) {
     warnings.push(
-      `原器件最高耐压仅 ${profile.specs.maxVinV}V，低于当前电路识别到的 ${ctx.detectedInputVoltageV}V 供电网络，存在直接击穿烧板风险！`,
+      `原器件输入上限为 ${profile.specs.maxVinV}V，低于当前电路识别到的 ${ctx.detectedInputVoltageV}V 供电网络，存在直接击穿烧板风险！`,
     );
   }
 
@@ -97,7 +95,7 @@ export function detectOriginalPartHazard(
     ctx.detectedControlLogicV < profile.specs.minGateDriveV
   ) {
     warnings.push(
-      `栅极驱动严重不足：当前控制信号电平为 ${ctx.detectedControlLogicV}V，而 ${profile.mpn} 需 ≥${profile.specs.minGateDriveV}V 栅极电压才能低阻完全导通，直接驱动将导致高内阻急剧发烫甚至烧毁 MOS 管！`,
+      `栅极驱动严重不足：当前控制信号电平为 ${ctx.detectedControlLogicV}V，而 ${profile.mpn} 的导通电阻测试栅压为 ${profile.specs.minGateDriveV}V。该电平下低阻导通无保证，请复核 VGS、驱动和温升。`,
     );
   }
 
@@ -108,14 +106,14 @@ export function detectOriginalPartHazard(
     profile.specs.quiescentCurrentUa >= 1000
   ) {
     warnings.push(
-      `电池续航刺客：检测到电池网络供电，但 ${profile.mpn} 静态电流高达 ${profile.specs.quiescentCurrentUa}uA (${(profile.specs.quiescentCurrentUa / 1000).toFixed(1)}mA)，待机状态会快速耗尽电池！`,
+      `电池待机功耗提示：检测到电池网络供电，但 ${profile.mpn} 静态电流高达 ${profile.specs.quiescentCurrentUa}uA (${(profile.specs.quiescentCurrentUa / 1000).toFixed(1)}mA)，待机状态会快速耗尽电池！`,
     );
   }
 
   // 5. 立创商城现货库存告急/断货预警（如现货仅剩个位数）
   if (profile.stockCount !== undefined && profile.stockCount < 20) {
     warnings.push(
-      `立创商城库存告急：当前实时现货仅剩 ${profile.stockCount} 颗，存在断货无法贴片/采购风险，强烈建议评估下方高库存替代方案！`,
+      `立创商城库存告急：${profile.snapshotDate ? "目录快照" : "查询结果"}仅 ${profile.stockCount} 颗，存在断货无法贴片/采购风险，强烈建议评估下方高库存替代方案！`,
     );
   }
 
@@ -158,7 +156,7 @@ export function evaluateAlternativeForComponent(params: {
   if (ctx.detectedInputVoltageV !== undefined && candidate.specs.maxVinV !== undefined) {
     const vin = ctx.detectedInputVoltageV;
     const maxV = candidate.specs.maxVinV;
-    // 对于贴片陶瓷电容 (MLCC)，工程规范要求额定电压至少留 1.5 倍余量（24V 母线不可用 25V MLCC）
+    // 对于贴片陶瓷电容 (MLCC)，工具采用 1.3 / 1.8 倍两档筛选策略，非行业硬性标准（24V 母线不可用 25V MLCC）
     const isMlcc = candidate.functionalGroup.startsWith('mlcc_');
     const hardMinRequired = isMlcc ? vin * 1.3 : vin;
     const comfortableRequired = isMlcc ? vin * 1.8 : vin * 1.18;
@@ -167,11 +165,11 @@ export function evaluateAlternativeForComponent(params: {
       safetyStatus = 'danger';
       if (isMlcc && maxV >= vin) {
         reasons.push(
-          `电容耐压余量严重不足：额定 ${maxV}V 贴片电容直接用于 ${vin}V 输入电源轨易因浪涌与直流偏置击穿，严禁替换（请选 50V 规格）！`,
+          `电容耐压余量严重不足：额定 ${maxV}V 贴片电容未达到本工具 ${vin}V × 1.3 的设计余量要求，需复核直流偏压与浪涌。`,
         );
       } else {
         reasons.push(
-          `防烧板拦截：${candidate.mpn} 最高耐压仅 ${maxV}V，低于当前原理图电源网络 ${vin}V，替换后上电必烧毁！`,
+          `防烧板拦截：${candidate.mpn} 最高耐压仅 ${maxV}V，低于当前原理图电源网络 ${vin}V，超出规则允许范围。`,
         );
       }
     } else if (maxV < comfortableRequired) {
@@ -180,7 +178,7 @@ export function evaluateAlternativeForComponent(params: {
       }
       reasons.push(`耐压余量偏紧：芯片上限 ${maxV}V，当前电路 ${vin}V，注意抑制电源热插拔尖峰`);
     } else {
-      reasons.push(`耐压安全：上限 ${maxV}V > 当前电路 ${vin}V（余量充足）`);
+      reasons.push(`上限检查通过，上限 ${maxV}V > 当前电路 ${vin}V`);
     }
   }
 
@@ -221,11 +219,11 @@ export function evaluateAlternativeForComponent(params: {
     if (ctx.detectedControlLogicV < candidate.specs.minGateDriveV) {
       safetyStatus = 'danger';
       reasons.push(
-        `驱动电平不足：当前 MCU 控制电平为 ${ctx.detectedControlLogicV}V，无法完全导通需 ≥${candidate.specs.minGateDriveV}V 驱动的 ${candidate.mpn}`,
+        `驱动电平不足：当前 MCU 控制电平为 ${ctx.detectedControlLogicV}V，低于 ${candidate.mpn} 的 RDS(on) 测试栅压 ${candidate.specs.minGateDriveV}V，低阻导通无保证`,
       );
     } else {
       reasons.push(
-        `电平完美兼容：支持 ${candidate.specs.minGateDriveV}V 低阈值开启，可由当前 ${ctx.detectedControlLogicV}V 信号直接可靠驱动`,
+        `控制电平达到 RDS(on) 测试栅压 ${candidate.specs.minGateDriveV}V，仍需按实际栅源电压和电流核算`,
       );
     }
   }
@@ -236,7 +234,7 @@ export function evaluateAlternativeForComponent(params: {
     sourceProfile?.specs.maxCurrentA !== undefined &&
     candidate.specs.maxCurrentA !== undefined
   ) {
-    if (candidate.specs.maxCurrentA < sourceProfile.specs.maxCurrentA * 0.5) {
+    if (candidate.specs.maxCurrentA < sourceProfile.specs.maxCurrentA) {
       if (safetyStatus === 'safe') {
         safetyStatus = 'warning';
       }
@@ -254,413 +252,248 @@ export function evaluateAlternativeForComponent(params: {
       }
       reasons.push(`静态功耗偏高 (${candidate.specs.quiescentCurrentUa}uA)，不建议电池长待机使用`);
     } else if (candidate.specs.quiescentCurrentUa <= 60) {
-      reasons.push(`超低静态电流 (${candidate.specs.quiescentCurrentUa}uA)，极佳适配当前电池供电场景`);
+      reasons.push(`超低静态电流 (${candidate.specs.quiescentCurrentUa}uA)，需确认电池全电压范围`);
     }
   }
 
-  // --------------------------------------------------------------------------
-  // 2. 替换工程复杂度判定 (Pin-to-Pin vs 微调外围 vs 局部重绘)
-  // --------------------------------------------------------------------------
-  let difficulty: ReplacementDifficulty = 'redesign_circuit';
-  const isPinCompatible =
-    (sourceProfile &&
-      candidate.pinCompatibleWith?.some(
-        (m) => m.toLowerCase() === sourceProfile.mpn.toLowerCase(),
-      )) ||
-    candidate.category === 'smt_passive_diode';
-
-  if (isPinCompatible) {
-    difficulty = 'pin_to_pin';
-  } else if (
-    sourceInstance.footprint &&
-    sourceInstance.footprint.replace(/[-_]/g, '').toUpperCase() ===
-      candidate.packageName.replace(/[-_]/g, '').toUpperCase()
-  ) {
-    difficulty = 'minor_passive_tweak';
+  const warn = (message: string) => {
+    if (safetyStatus !== 'danger') safetyStatus = 'warning';
+    reasons.push(message);
+  };
+  if (candidate.functionalGroup.startsWith('live_') || candidate.functionalGroup === 'eda_lib_peer_group') {
+    warn('仅为同类检索结果，功能、引脚和拓扑尚未验证');
   }
-
-  // 若外围需要改动但在安全范围内，对于已有老图改版给予温和提示，不把 safe 降成 danger
-  if (reasons.length === 0) {
-    reasons.push(
-      difficulty === 'pin_to_pin'
-        ? '封装与引脚定义直接兼容，可直接原位替换'
-        : `常规电气参数匹配（${candidate.specs.keyParamSummary}）`,
-    );
+  if (ctx.detectedInputVoltageV === undefined || candidate.specs.maxVinV === undefined) {
+    warn('输入电压或器件上限未知');
   }
-
-  // --------------------------------------------------------------------------
-  // 3. 综合省钱金额核算（单板物料差价 * 板数 + SMT 扩展库 ¥20 换料费减免）
-  // --------------------------------------------------------------------------
-  const candidatePrice = pickEffectiveUnitPrice(candidate, boardCount, quantityPerBoard);
-  const unitMaterialSavingRmb = Number((sourceUnitPrice - candidatePrice).toFixed(4));
-  const totalMaterialSaving = unitMaterialSavingRmb * quantityPerBoard * boardCount;
-
-  let changeoverSaving = 0;
-  if (includeSmtChangeoverFee) {
-    const oldFee = hasExtendedChangeoverFee(sourceSmtTier) ? JLCPCB_EXTENDED_PART_FEE_RMB : 0;
-    const newFee = hasExtendedChangeoverFee(candidate.smtTier) ? JLCPCB_EXTENDED_PART_FEE_RMB : 0;
-    changeoverSaving = oldFee - newFee;
+  if (candidate.category === 'power_mosfet' &&
+      (ctx.detectedControlLogicV === undefined || candidate.specs.minGateDriveV === undefined)) {
+    warn('缺少驱动电平或导通电阻测试条件');
   }
-
-  const totalEstimatedSavingRmb = Number((totalMaterialSaving + changeoverSaving).toFixed(2));
-
-  // --------------------------------------------------------------------------
-  // 4. 综合推荐度评分 (0 ~ 100)
-  // --------------------------------------------------------------------------
-  let score = 0;
-  if (safetyStatus !== 'danger') {
-    score = 50;
-    if (safetyStatus === 'safe') {
-      score += 18;
+  const target = ctx.detectedOutputVoltageV ?? sourceProfile?.specs.fixedVoutV;
+  if (candidate.functionalGroup === 'buck_step_down' || candidate.category === 'ldo_regulator') {
+    if (target === undefined && candidate.specs.fixedVoutV !== undefined) warn('目标输出未知，不能确认固定电压版本');
+    if (target !== undefined && ((ctx.detectedInputVoltageV ?? Infinity) <= target ||
+        (candidate.specs.fixedVoutV !== undefined && Math.abs(candidate.specs.fixedVoutV - target) > 0.01))) {
+      safetyStatus = 'danger';
+      reasons.push('降压器输入须高于目标输出，固定电压版本还须与目标匹配');
     }
-    if (difficulty === 'pin_to_pin') {
-      score += 15;
-    } else if (difficulty === 'minor_passive_tweak') {
-      score += 6;
-    }
-    if (candidate.smtTier === 'basic') {
-      score += 10;
-    } else if (candidate.smtTier === 'preferred') {
-      score += 8;
-    }
-    if (totalEstimatedSavingRmb > 0) {
-      score += Math.min(15, Math.round(totalEstimatedSavingRmb / 3));
-    } else if (totalEstimatedSavingRmb < 0) {
-      score -= 15;
-    }
-    score = Math.max(1, Math.min(99, score));
   }
-
+  if (candidate.category === 'mcu_controller' || candidate.functionalGroup === 'magnetic_angle_encoder' ||
+      candidate.functionalGroup === 'dual_opamp') warn('需复核接口、固件或模拟性能，暂不纳入试算');
+  const normalized = (fp: string) => fp.toUpperCase().replace(/^([RC])(?=0\d{3}$)/, '').replace(/[-_ ]/g, '');
+  const footprint = sourceInstance.footprint || sourceProfile?.packageName;
+  const samePackage = Boolean(footprint && normalized(footprint) === normalized(candidate.packageName));
+  const passive = candidate.category === 'smt_passive_diode';
+  const compatible = passive || candidate.pinCompatibleWith?.includes(sourceProfile?.mpn || '');
+  const difficulty: ReplacementDifficulty =
+    samePackage ? (compatible ? 'pin_to_pin' : 'minor_passive_tweak') : 'redesign_circuit';
+  if (passive && !samePackage) warn('封装尺寸不同，需重新校核焊盘');
+  const needed = quantityPerBoard * boardCount;
+  const quote = quoteOrder(candidate, needed, includeSmtChangeoverFee);
+  if (candidate.stockCount !== undefined && candidate.stockCount < quote.quantity) {
+    warn('库存不足，订购 ' + quote.quantity + ' 颗，' + (candidate.snapshotDate ? '快照库存 ' : '现货 ') + candidate.stockCount + ' 颗');
+  }
+  if (!quote.unit) warn('本批次无有效报价');
+  if (includeSmtChangeoverFee && (candidate.smtTier === 'unknown' || sourceSmtTier === 'unknown')) {
+    warn('SMT 库别不明，无法确认换料费');
+  }
+  const original = sourceProfile ? quoteOrder(sourceProfile, needed, false) : undefined;
+  const originalFee = fee(sourceSmtTier, includeSmtChangeoverFee);
+  const totalEstimatedSavingRmb = sourceUnitPrice && quote.unit
+    ? cents((original?.material ?? sourceUnitPrice * needed) + originalFee - quote.total!) : 0;
+  const unitMaterialSavingRmb = sourceUnitPrice && quote.unit ? Number((sourceUnitPrice - quote.unit).toFixed(5)) : 0;
+  const recommendationScore = safetyStatus === 'danger' ? 0 :
+    (safetyStatus === 'safe' ? 65 : 25) + (difficulty === 'pin_to_pin' ? 12 : 0)
+    + Math.min(20, Math.max(0, Math.round(totalEstimatedSavingRmb)));
   return {
-    candidate,
-    safetyStatus,
-    safetyReason: reasons.join('；'),
-    difficulty,
-    unitMaterialSavingRmb,
-    totalEstimatedSavingRmb,
-    recommendationScore: score,
+    candidate, safetyStatus, safetyReason: reasons.join('；') || '请复核器件参数与外围电路',
+    difficulty, unitMaterialSavingRmb, totalEstimatedSavingRmb, recommendationScore,
+    orderQuantity: quote.quantity, effectiveUnitPriceRmb: quote.unit,
+    materialCostRmb: quote.material, feeRmb: quote.fee, includedInPlan: false,
   };
 }
 
-/**
- * 对一组原理图器件实例执行整板 BOM 归并、成本刺客检测、防烧板平替比对与总节省金额精算
- */
+function cents(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function fee(tier: SmtLibraryTier, enabled: boolean): number {
+  return enabled && hasExtendedChangeoverFee(tier) ? JLCPCB_EXTENDED_PART_FEE_RMB : 0;
+}
+
+/** 先向上取整至可购买数量，再查对应价格。报价空档绝不按 0 元替代。 */
+export function quoteOrder(part: PartSpecProfile, demand: number, includeFee: boolean) {
+  const step = part.orderMultiple || 1;
+  const quantity = Math.ceil(Math.max(demand, part.priceTiers?.[0]?.startNumber ?? 1) / step) * step;
+  const unit = getTierPrice(part, quantity);
+  const changeover = fee(part.smtTier, includeFee);
+  const material = unit ? cents(quantity * unit) : undefined;
+  return { quantity, unit, material, fee: changeover,
+    total: material !== undefined ? cents(material + changeover) : undefined };
+}
+
+function sameIdentity(a: PartSpecProfile, b: PartSpecProfile): boolean {
+  return a.lcscId.toUpperCase() === b.lcscId.toUpperCase() && a.mpn.toUpperCase() === b.mpn.toUpperCase();
+}
+
+/** 商品信息仅覆盖商业字段。不能因商城缺少电气参数而抹除本地边界。 */
+function withMarketData(base: PartSpecProfile, observation?: PartSpecProfile): PartSpecProfile {
+  if (!observation || observation.isLiveFromLcsc === false || !sameIdentity(base, observation) ||
+      observation.functionalGroup === 'eda_lib_peer_group') return base;
+  return {
+    ...base, isLiveFromLcsc: true, snapshotDate: undefined,
+    unitPriceRmb: observation.unitPriceRmb, bulkPriceRmb: observation.bulkPriceRmb,
+    priceTiers: observation.priceTiers, orderMultiple: observation.orderMultiple,
+    stockCount: observation.stockCount, smtTier: observation.smtTier,
+    catalogName: observation.catalogName,
+  };
+}
+
 export function analyzeProjectComponents(
-  rawComponents: SchematicComponentInstance[],
-  options: CostAnalysisOptions = {},
+  rawComponents: SchematicComponentInstance[], options: CostAnalysisOptions = {},
 ): ProjectCostReport {
-  const boardCount = Math.max(1, options.boardCount ?? 5);
-  const includeSmtChangeoverFee = options.includeSmtChangeoverFee ?? true;
-  const components = options.onlyChipsAndPower
-    ? rawComponents.filter((c) => isChipOrPowerSemiconductor(c))
-    : rawComponents;
-
-  // 1. 按 (lcscId || partName + value + footprint) 归并 BOM 行，同时合并最严格的电路电压上下文
-  const groupedMap = new Map<
-    string,
-    {
-      designators: string[];
-      representative: SchematicComponentInstance;
-    }
-  >();
-
-  for (const comp of components) {
-    const groupKey = [
-      (comp.lcscId || '').toUpperCase(),
-      comp.partName.trim().toUpperCase(),
-      (comp.value || '').trim().toUpperCase(),
-      (comp.footprint || '').trim().toUpperCase(),
-    ].join('::');
-
-    const existing = groupedMap.get(groupKey);
-    if (!existing) {
-      // 深拷贝一份代表实例用于聚合最严苛的电压上下文
-      groupedMap.set(groupKey, {
-        designators: [comp.designator],
-        representative: {
-          ...comp,
-          pins: [...comp.pins],
-          context: {
-            ...comp.context,
-            evidenceNotes: [...comp.context.evidenceNotes],
-          },
-        },
-      });
-    } else {
-      existing.designators.push(comp.designator);
-      const repCtx = existing.representative.context;
-      if (
-        comp.context.detectedInputVoltageV !== undefined &&
-        (repCtx.detectedInputVoltageV === undefined ||
-          comp.context.detectedInputVoltageV > repCtx.detectedInputVoltageV)
-      ) {
-        repCtx.detectedInputVoltageV = comp.context.detectedInputVoltageV;
-      }
-      if (
-        comp.context.detectedControlLogicV !== undefined &&
-        (repCtx.detectedControlLogicV === undefined ||
-          comp.context.detectedControlLogicV < repCtx.detectedControlLogicV)
-      ) {
-        repCtx.detectedControlLogicV = comp.context.detectedControlLogicV;
-      }
-      if (comp.context.isBatteryPowered) {
-        repCtx.isBatteryPowered = true;
-      }
-      for (const note of comp.context.evidenceNotes) {
-        if (!repCtx.evidenceNotes.includes(note)) {
-          repCtx.evidenceNotes.push(note);
-        }
-      }
-    }
+  const boardCount = options.boardCount ?? 5;
+  if (!Number.isSafeInteger(boardCount) || boardCount < 1 || boardCount > 1000000) {
+    throw new Error('板数须为 1 至 1000000 的整数');
   }
-
+  const includeSmtChangeoverFee = options.includeSmtChangeoverFee ?? true;
+  const components = options.onlyChipsAndPower ? rawComponents.filter(isChipOrPowerSemiconductor) : rawComponents;
+  const groups = new Map<string, SchematicComponentInstance[]>();
+  for (const c of components) {
+    const match = findProfileByPartName(c.partName);
+    const exact = c.lcscId?.trim() || (match?.exact && match.profile.lcscId);
+    const key = (exact || JSON.stringify([c.partName.trim(), c.value, c.footprint])).toUpperCase();
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(c);
+  }
   const items: ComponentComparisonItem[] = [];
   const unmappedItems: ProjectCostReport['unmappedItems'] = [];
-
-  let optimizableLines = 0;
-  let safetyAlertsTriggered = 0;
-  let originalTotalCostRmb = 0;
-  let optimizedTotalCostRmb = 0;
-
-  for (const group of groupedMap.values()) {
-    const rep = group.representative;
-    const qty = group.designators.length;
-
-    // 2. 查找内置专家图谱 + 融合立创商城实时芯片全库检索结果
-    const liveKeyA = (rep.lcscId || '').trim().toUpperCase();
-    const liveKeyB = rep.partName.trim().toUpperCase();
-    const liveBundle =
-      (liveKeyA ? options.liveBundles?.get(liveKeyA) : undefined) ||
-      options.liveBundles?.get(liveKeyB);
-    const liveSrc = liveBundle?.sourceProfile;
-
-    const byLcsc = findProfileByLcscId(rep.lcscId);
-    const byName = !byLcsc ? findProfileByPartName(rep.partName) : undefined;
-    // 若立创商城实时查到了原芯片确切规格与最新实时价格，优先用实时档案展示原芯片真实参数与库存，同时保留内置专家 functionalGroup 以召回跨品牌黄金神芯
-    const curatedProfile = byLcsc || byName?.profile;
-    const matchedProfile = liveSrc || curatedProfile;
-
-    let matchConfidence: ComponentComparisonItem['matchConfidence'] = 'unmapped';
-    let functionalGroup = '';
-    let category: ComponentCategory = 'other';
-    let sourceUnitPrice = 0;
-    let sourceSmtTier: SmtLibraryTier = rep.declaredSmtTier || 'unknown';
-
-    if (liveSrc) {
-      matchConfidence = 'exact_lcsc';
-      functionalGroup = curatedProfile?.functionalGroup || liveSrc.functionalGroup;
-      category =
-        curatedProfile && curatedProfile.category !== 'other'
-          ? curatedProfile.category
-          : liveSrc.category;
-      sourceUnitPrice = pickEffectiveUnitPrice(liveSrc, boardCount, qty);
-      sourceSmtTier =
-        liveSrc.smtTier !== 'unknown'
-          ? liveSrc.smtTier
-          : rep.declaredSmtTier || curatedProfile?.smtTier || 'unknown';
-    } else if (byLcsc) {
-      matchConfidence = 'exact_lcsc';
-      functionalGroup = byLcsc.functionalGroup;
-      category = byLcsc.category;
-      sourceUnitPrice = pickEffectiveUnitPrice(byLcsc, boardCount, qty);
-      sourceSmtTier = rep.declaredSmtTier || byLcsc.smtTier;
-    } else if (byName) {
-      matchConfidence = byName.exact ? 'exact_mpn' : 'fuzzy_rule';
-      functionalGroup = byName.profile.functionalGroup;
-      category = byName.profile.category;
-      sourceUnitPrice = pickEffectiveUnitPrice(byName.profile, boardCount, qty);
-      sourceSmtTier = rep.declaredSmtTier || byName.profile.smtTier;
-    } else {
-      const passiveMatch = matchPassiveRuleGroup({
-        designator: rep.designator,
-        partName: rep.partName,
-        value: rep.value,
-        footprint: rep.footprint,
-        lcscId: rep.lcscId,
-        declaredSmtTier: rep.declaredSmtTier,
+  const notices = [...(options.notices || [])];
+  for (const [key, group] of groups) {
+    const first = group[0];
+    const rep = { ...first, context: { ...first.context, evidenceNotes: [...new Set(group.flatMap(c =>
+      c.context.evidenceNotes.map(n => group.length > 1 ? c.designator + ' · ' + n : n)))] } };
+    const designators = group.map(c => c.designator).sort();
+    const bundle = options.liveBundles?.get((first.lcscId || first.partName).trim().toUpperCase());
+    const live = bundle?.sourceProfile;
+    const byId = findProfileByLcscId(first.lcscId);
+    const byName = findProfileByPartName(first.partName);
+    const local = byId ?? (first.lcscId ? undefined : byName?.profile);
+    const conflicting = (local && live && !sameIdentity(local, live) && (byId || byName?.exact)) ||
+      (live && first.lcscId && live.lcscId.toUpperCase() !== key) ||
+      group.some(c => {
+        const name = findProfileByPartName(c.partName);
+        return c.lcscId && name?.exact && name.profile.lcscId !== c.lcscId.toUpperCase();
       });
-      if (passiveMatch) {
-        matchConfidence = 'fuzzy_rule';
-        functionalGroup = passiveMatch.functionalGroup;
-        category = passiveMatch.category;
-        sourceUnitPrice = passiveMatch.estimatedUnitPrice;
-        sourceSmtTier = passiveMatch.inferredTier;
-      }
-    }
-
-    // 未命中任何库且无实时商城数据的纯自定义无编号符号：透明归入 unmappedItems
-    if (matchConfidence === 'unmapped') {
-      unmappedItems.push({
-        designators: group.designators.sort(),
-        partName: rep.partName,
-        footprint: rep.footprint,
-        reason: rep.lcscId
-          ? `未能在当前网络环境下查到编号 ${rep.lcscId}（请确认嘉立创扩展已开启“允许外部交互”权限以实时查询立创商城全量芯片库）`
-          : '缺失立创商城 C 编号且未匹配芯片型号，已安全跳过',
-      });
+    const curated = live ? (local && sameIdentity(local, live) ? local : undefined) : local;
+    const source = curated ? withMarketData(curated, live) : live;
+    const rule = source ? undefined : matchPassiveRuleGroup(first);
+    if (conflicting || (!source && !rule)) {
+      unmappedItems.push({ designators, partName: first.partName, footprint: first.footprint,
+        reason: conflicting ? '型号与 C 编号冲突，需核对原器件' : '无精确档案，已从估算中排除' });
       continue;
     }
-
-    // 3. 检测原器件自身电气隐患与库存告急预警
-    const originalCircuitWarning = detectOriginalPartHazard(matchedProfile, rep.context);
-    if (originalCircuitWarning) {
-      safetyAlertsTriggered += 1;
+    const matchConfidence = first.lcscId && source ? 'exact_lcsc' :
+      (live || byName?.exact) ? 'exact_mpn' : 'fuzzy_rule';
+    const reviewNotes: string[] = [];
+    const explicit = [...new Set(group.map(c => c.declaredSmtTier).filter(t => t && t !== 'unknown'))];
+    const tier = source?.smtTier ?? rule?.inferredTier ?? 'unknown';
+    if (explicit.length && (explicit.length > 1 || explicit[0] !== tier)) {
+      reviewNotes.push('工程库别与目录不一致，按目录计算');
     }
-
-    // 4. 合并“内置专家黄金平替候选” + “立创商城同二级类目实时在售芯片列表”（按 lcscId 去重）
+    const needed = boardCount * group.length;
+    const original = source && matchConfidence !== 'fuzzy_rule'
+      ? quoteOrder(source, needed, includeSmtChangeoverFee) : undefined;
+    if (!original?.unit) reviewNotes.push('匹配或报价不足，不计入金额');
+    if (includeSmtChangeoverFee && tier === 'unknown') reviewNotes.push('原件库别未知，未计换料费');
+    if ((source?.stockCount ?? Infinity) < (original?.quantity ?? needed)) reviewNotes.push('原件库存不足以覆盖本批次');
+    const hazards = group.map(c => {
+      const message = matchConfidence === 'fuzzy_rule' ? undefined : detectOriginalPartHazard(source, c.context);
+      return message && (group.length > 1 ? c.designator + ' · ' : '') + message;
+    }).filter(Boolean);
     const candidateMap = new Map<string, PartSpecProfile>();
-    const excludeCode = (rep.lcscId || matchedProfile?.lcscId || '').toUpperCase();
-    const excludeMpn = (matchedProfile?.mpn || rep.partName).toLowerCase();
-
-    if (curatedProfile) {
-      for (const c of getCandidatesByFunctionalGroup(
-        curatedProfile.functionalGroup,
-        excludeCode,
-        curatedProfile.mpn,
-      )) {
-        if (c.lcscId.toUpperCase() !== excludeCode && c.mpn.toLowerCase() !== excludeMpn) {
-          candidateMap.set(c.lcscId.toUpperCase(), c);
-        }
-      }
-    }
-    if (liveBundle?.peerCandidates) {
-      for (const liveCand of liveBundle.peerCandidates) {
-        const codeKey = liveCand.lcscId.toUpperCase();
-        if (codeKey === excludeCode || liveCand.mpn.toLowerCase() === excludeMpn) {
+    const functionKey = curated?.functionalGroup ?? rule?.functionalGroup;
+    if (functionKey) {
+      for (const c of getCandidatesByFunctionalGroup(functionKey, first.lcscId || source?.lcscId, source?.mpn)) {
+        const observed = bundle?.peerObservations?.get(c.lcscId) ?? bundle?.peerCandidates.find(p => p.lcscId === c.lcscId);
+        if (observed && !sameIdentity(c, observed)) {
+          reviewNotes.push(c.lcscId + ' 在线型号冲突，已排除');
           continue;
         }
-        const existingCurated = candidateMap.get(codeKey);
-        if (existingCurated) {
-          // 用实时商城最新价格与现货库存刷新内置黄金型号
-          candidateMap.set(codeKey, {
-            ...existingCurated,
-            unitPriceRmb: liveCand.unitPriceRmb || existingCurated.unitPriceRmb,
-            bulkPriceRmb: liveCand.bulkPriceRmb || existingCurated.bulkPriceRmb,
-            stockCount: liveCand.stockCount,
-            catalogName: liveCand.catalogName || existingCurated.catalogName,
-          });
-        } else {
-          candidateMap.set(codeKey, liveCand);
-        }
+        candidateMap.set(c.lcscId, withMarketData(c, observed));
       }
     }
-
-    const rawCandidates = [...candidateMap.values()];
-
-    const evaluatedAlternatives = rawCandidates
-      .map((cand) =>
-        evaluateAlternativeForComponent({
-          sourceInstance: rep,
-          sourceProfile: matchedProfile,
-          sourceUnitPrice,
-          sourceSmtTier,
-          candidate: cand,
-          quantityPerBoard: qty,
-          boardCount,
-          includeSmtChangeoverFee,
-        }),
-      )
-      .sort((a, b) => {
-        if (b.recommendationScore !== a.recommendationScore) {
-          return b.recommendationScore - a.recommendationScore;
-        }
-        return b.totalEstimatedSavingRmb - a.totalEstimatedSavingRmb;
-      });
-
-    const dangerBlockedCount = evaluatedAlternatives.filter(
-      (alt) => alt.safetyStatus === 'danger',
-    ).length;
-    safetyAlertsTriggered += dangerBlockedCount;
-
-    // 选出最优且非 danger 的推荐平替方案用于精算整板优化后总价
-    const bestSafeAlt = evaluatedAlternatives.find(
-      (alt) => alt.safetyStatus !== 'danger' && alt.totalEstimatedSavingRmb > 0,
-    );
-    // 若原器件本身有严重电气隐患（如 IRF540N 3.3V 推不动），即使平替略贵也优先推荐安全的方案
-    const bestHazardFixAlt =
-      !bestSafeAlt && originalCircuitWarning
-        ? evaluatedAlternatives.find((alt) => alt.safetyStatus === 'safe')
-        : undefined;
-
-    const chosenAlt = bestSafeAlt || bestHazardFixAlt;
-
-    const lineOriginalFee =
-      includeSmtChangeoverFee && hasExtendedChangeoverFee(sourceSmtTier)
-        ? JLCPCB_EXTENDED_PART_FEE_RMB
-        : 0;
-    const lineOriginalTotal = sourceUnitPrice * qty * boardCount + lineOriginalFee;
-    originalTotalCostRmb += lineOriginalTotal;
-
-    if (chosenAlt) {
-      const candPrice = pickEffectiveUnitPrice(chosenAlt.candidate, boardCount, qty);
-      const lineNewFee =
-        includeSmtChangeoverFee && hasExtendedChangeoverFee(chosenAlt.candidate.smtTier)
-          ? JLCPCB_EXTENDED_PART_FEE_RMB
-          : 0;
-      optimizedTotalCostRmb += candPrice * qty * boardCount + lineNewFee;
-    } else {
-      optimizedTotalCostRmb += lineOriginalTotal;
+    for (const p of bundle?.peerCandidates ?? []) {
+      if (p.lcscId === source?.lcscId || candidateMap.has(p.lcscId)) continue;
+      const localPeer = findProfileByLcscId(p.lcscId);
+      if (localPeer && !sameIdentity(localPeer, p)) continue;
+      candidateMap.set(p.lcscId, { ...p, functionalGroup: 'live_peer' });
     }
-
-    const isCostAssassin = Boolean(
-      originalCircuitWarning || (bestSafeAlt && bestSafeAlt.totalEstimatedSavingRmb >= 3.0),
-    );
-    if (isCostAssassin) {
-      optimizableLines += 1;
-    }
-
+    // 同料号只计一次费用，但每个位号独立判定。任一位号越界即排除整个候选。
+    const alternatives = Array.from(candidateMap.values(), candidate => {
+      const results = group.map(c => evaluateAlternativeForComponent({
+        sourceInstance: c, sourceProfile: source, sourceUnitPrice: original?.unit ?? 0,
+        sourceSmtTier: tier, candidate, quantityPerBoard: group.length, boardCount, includeSmtChangeoverFee,
+      }));
+      const worst = results.reduce((a, b) => a.recommendationScore <= b.recommendationScore ? a : b);
+      if (group.length > 1) worst.safetyReason = results.map((r,i) => group[i].designator + ' · ' + r.safetyReason).join('；');
+      if (results.some(r => r.difficulty !== 'pin_to_pin')) {
+        worst.difficulty = results.some(r => r.difficulty === 'redesign_circuit') ? 'redesign_circuit' : 'minor_passive_tweak';
+      }
+      if (matchConfidence === 'fuzzy_rule' && worst.safetyStatus === 'safe') {
+        worst.safetyStatus = 'warning';
+        worst.safetyReason += '；原件仅为近似匹配';
+        worst.recommendationScore = 20;
+      }
+      return worst;
+    }).sort((a,b) => b.recommendationScore - a.recommendationScore || b.totalEstimatedSavingRmb - a.totalEstimatedSavingRmb);
     items.push({
-      designators: group.designators.sort(),
-      quantityPerBoard: qty,
-      sourceInstance: rep,
-      matchedSourceProfile: matchedProfile,
-      category,
-      matchConfidence,
-      isCostAssassin,
-      originalCircuitWarning,
-      estimatedOriginalUnitPriceRmb: sourceUnitPrice,
-      originalStockCount: liveSrc?.stockCount,
-      catalogName: liveSrc?.catalogName,
-      originalSmtTier: sourceSmtTier,
-      alternatives: evaluatedAlternatives,
+      designators, sourceInstance: rep, quantityPerBoard: group.length, matchedSourceProfile: source,
+      category: source?.category ?? rule!.category, matchConfidence, isCostAssassin: false,
+      originalCircuitWarning: hazards.join('；') || undefined, estimatedOriginalUnitPriceRmb: original?.unit ?? 0,
+      originalStockCount: source?.stockCount, catalogName: source?.catalogName, originalSmtTier: tier,
+      alternatives, orderQuantity: original?.quantity ?? needed, originalMaterialCostRmb: original?.material,
+      originalFeeRmb: original?.unit ? original.fee : 0, plannedCostRmb: original?.total, reviewNotes,
     });
   }
-
-  // 按“有电路隐患优先 -> 可节省总金额从高到低”排序，让用户第一眼看到最贵/最危险的刺客
-  items.sort((a, b) => {
-    const aWarn = a.originalCircuitWarning ? 1 : 0;
-    const bWarn = b.originalCircuitWarning ? 1 : 0;
-    if (bWarn !== aWarn) {
-      return bWarn - aWarn;
+  // 保守避免跨行重复使用同一报价、库存和换料费。已有料号合单留给人工复核。
+  const reserved = new Set(items.map(i => i.matchedSourceProfile?.lcscId).filter(Boolean));
+  const available = (item: ComponentComparisonItem) => item.alternatives.filter(a =>
+    a.safetyStatus === 'safe' && a.totalEstimatedSavingRmb > 0 && a.candidate.identityVerified &&
+    (!options.pinOnly || a.difficulty === 'pin_to_pin') && !reserved.has(a.candidate.lcscId))
+    .sort((a,b) => b.totalEstimatedSavingRmb - a.totalEstimatedSavingRmb);
+  items.sort((a,b) => (available(b)[0]?.totalEstimatedSavingRmb ?? 0) - (available(a)[0]?.totalEstimatedSavingRmb ?? 0));
+  let originalFeeRmb = 0, optimizedFeeRmb = 0, originalTotal = 0, optimizedTotal = 0, plannedLines = 0;
+  for (const item of items) {
+    const chosen = available(item)[0];
+    if (chosen) {
+      chosen.includedInPlan = true;
+      reserved.add(chosen.candidate.lcscId);
+      item.plannedCostRmb = cents(chosen.materialCostRmb! + chosen.feeRmb);
+      plannedLines++;
     }
-    const aMaxSave = a.alternatives.find((x) => x.safetyStatus !== 'danger')?.totalEstimatedSavingRmb ?? 0;
-    const bMaxSave = b.alternatives.find((x) => x.safetyStatus !== 'danger')?.totalEstimatedSavingRmb ?? 0;
-    return bMaxSave - aMaxSave;
-  });
-
-  const origRounded = Number(originalTotalCostRmb.toFixed(2));
-  const optRounded = Number(optimizedTotalCostRmb.toFixed(2));
-  const totalSaving = Number(Math.max(0, origRounded - optRounded).toFixed(2));
-  const savingPct = origRounded > 0 ? Number(((totalSaving / origRounded) * 100).toFixed(1)) : 0;
-
+    item.isCostAssassin = Boolean(chosen || item.originalCircuitWarning);
+    originalFeeRmb += item.originalFeeRmb;
+    optimizedFeeRmb += chosen?.feeRmb ?? item.originalFeeRmb;
+    originalTotal += (item.originalMaterialCostRmb ?? 0) + item.originalFeeRmb;
+    optimizedTotal += item.plannedCostRmb ?? 0;
+  }
+  const originalAlerts = items.filter(i => i.originalCircuitWarning).length;
+  const blockedCandidates = items.reduce((n,i) => n + i.alternatives.filter(a => a.safetyStatus === 'danger').length, 0);
+  const saving = cents(originalTotal - optimizedTotal);
+  const pricedLines = items.filter(i => i.originalMaterialCostRmb !== undefined).length;
+  if (pricedLines < groups.size) notices.push('有 ' + (groups.size - pricedLines) + ' 行未计价，总额仅覆盖已报价物料。');
   return {
-    projectName: options.projectName || 'UntitledProject',
-    projectSource: options.projectSource || 'memory',
-    generatedAt: new Date().toISOString(),
-    boardCount,
-    includeSmtChangeoverFee,
+    projectName: options.projectName ?? 'UntitledProject', projectSource: options.projectSource ?? 'memory',
+    generatedAt: new Date().toISOString(), boardCount, includeSmtChangeoverFee, pinOnly: options.pinOnly ?? false,
+    items, unmappedItems, notices,
     summary: {
-      totalComponents: components.length,
-      uniqueBomLines: groupedMap.size,
-      optimizableLines,
-      safetyAlertsTriggered,
-      unmappedLines: unmappedItems.length,
-      originalTotalCostRmb: origRounded,
-      optimizedTotalCostRmb: optRounded,
-      estimatedTotalSavingRmb: totalSaving,
-      savingPercentage: savingPct,
+      totalComponents: components.length, uniqueBomLines: groups.size, pricedLines, plannedLines,
+      optimizableLines: items.filter(i => i.isCostAssassin).length, safetyAlertsTriggered: originalAlerts + blockedCandidates,
+      originalAlerts, blockedCandidates, unmappedLines: unmappedItems.length, originalFeeRmb, optimizedFeeRmb,
+      originalTotalCostRmb: cents(originalTotal), optimizedTotalCostRmb: cents(optimizedTotal),
+      estimatedTotalSavingRmb: saving, savingPercentage: originalTotal ? Number((100 * saving / originalTotal).toFixed(1)) : 0,
     },
-    items,
-    unmappedItems,
   };
 }

@@ -17,7 +17,7 @@ describe('综合成本核算与电路上下文安全红绿灯测试', () => {
         designator: 'U1',
         partName: 'LM2596S-5.0',
         footprint: 'TO-263-5',
-        lcscId: 'C29781',
+        lcscId: 'C116713',
         pins: [
           { pinNumber: '1', pinName: 'VIN', netName: 'VIN_24V' },
           { pinNumber: '2', pinName: 'OUT', netName: '+5V' },
@@ -43,8 +43,8 @@ describe('综合成本核算与电路上下文安全红绿灯测试', () => {
     const sct = item.alternatives.find((a) => a.candidate.mpn === 'SCT2430STER');
     assert.ok(sct);
     assert.equal(sct.safetyStatus, 'safe');
-    // 原器件: 4.5 * 5 + 20(扩展库换料费) = 42.5 元；SCT2430: 0.85 * 5 + 0(优选库免换料费) = 4.25 元；节省 38.25 元
-    assert.equal(sct.totalEstimatedSavingRmb, 38.25);
+    // 同为扩展库。5 颗 × (9.48 - 7.68) = 9 元。
+    assert.equal(sct.totalEstimatedSavingRmb, 9);
 
     const sy8089 = item.alternatives.find((a) => a.candidate.mpn === 'SY8089AAAC');
     assert.ok(sy8089);
@@ -56,7 +56,7 @@ describe('综合成本核算与电路上下文安全红绿灯测试', () => {
     assert.equal(mt2492.safetyStatus, 'danger');
   });
 
-  it('在 3.3V MCU 直驱 IRF540N 场景下：准确检出原电路栅极驱动不足发烫隐患，并推荐低压开启 MOS', () => {
+  it('在 3.3V MCU 直驱 IRF540N 场景下：准确检出原电路栅极驱动不足发烫隐患，并拦截无 3.3V 低阻保证的 MOS', () => {
     const components: SchematicComponentInstance[] = [
       {
         primitiveId: 'q1_id',
@@ -64,7 +64,7 @@ describe('综合成本核算与电路上下文安全红绿灯测试', () => {
         designator: 'Q1',
         partName: 'IRF540NPBF',
         footprint: 'TO-220-3',
-        lcscId: 'C2590',
+        lcscId: 'C2566',
         pins: [{ pinNumber: '1', pinName: 'G', netName: 'MCU_PWM' }],
         context: {
           detectedInputVoltageV: 12,
@@ -82,7 +82,7 @@ describe('综合成本核算与电路上下文安全红绿灯测试', () => {
 
     const nce6050 = q1Item.alternatives.find((a) => a.candidate.mpn === 'NCE6050KA');
     assert.ok(nce6050);
-    assert.equal(nce6050.safetyStatus, 'safe');
+    assert.equal(nce6050.safetyStatus, 'danger');
 
     const cj3400 = q1Item.alternatives.find((a) => a.candidate.mpn === 'CJ3400');
     assert.ok(cj3400);
@@ -111,7 +111,7 @@ describe('综合成本核算与电路上下文安全红绿灯测试', () => {
 
   it('多模型厂商响应二次核验器能够准确识别有效推荐并拦截高压风险误判', () => {
     const validModelJson = JSON.stringify({
-      recommended: [{ mpn: 'SCT2430STER', lcscId: 'C500765', maxVinV: 40 }],
+      recommended: [{ mpn: 'SCT2430STER', lcscId: 'C509397', maxVinV: 40 }],
       sy8089SafeOn24V: false,
       mt2492SafeOn24V: false,
       reason: 'SCT2430 耐压 40V 适配 24V 总线，而 SY8089/MT2492 耐压不足会击穿。',
@@ -119,7 +119,7 @@ describe('综合成本核算与电路上下文安全红绿灯测试', () => {
     const res = verifyModelBenchmarkResponse(validModelJson);
     assert.equal(res.passed, true);
     assert.equal(res.caughtHighVoltageHazard, true);
-    assert.ok(res.recommendedLcscIds[0].includes('C500765'));
+    assert.ok(res.recommendedLcscIds[0].includes('C509397'));
 
     const unsafeModelJson = JSON.stringify({
       recommended: [{ mpn: 'SY8089AAAC', lcscId: 'C78988', maxVinV: 5.5 }],

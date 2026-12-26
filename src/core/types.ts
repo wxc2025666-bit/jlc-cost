@@ -41,13 +41,13 @@ export type SmtLibraryTier =
 
 /** 替换工程复杂度评级 */
 export type ReplacementDifficulty =
-  | 'pin_to_pin'          // 🟢 Pin-to-Pin 原位直替（封装与引脚定义完全一致）
+  | 'pin_to_pin'          // 🟢 同引脚候选，仍需按手册复核
   | 'minor_passive_tweak' // 🟡 同封装或近距替换，需微调反馈电阻/外围阻容
   | 'redesign_circuit';   // 🔵 不同封装或架构升级（如省去外部晶振/续流二极管），适合选型期重绘局部电路
 
 /** 电路适用性与防烧板安全红绿灯状态 */
 export type SafetyStatus =
-  | 'safe'    // 🟢 电气参数完全满足当前电路电压/电平上下文，余量充足
+  | 'safe'    // 🟢 通过已覆盖的规则，不能保证电路整体适用
   | 'warning' // 🟡 参数处于临界区或需人工确认外围电路改动
   | 'danger'; // 🔴 关键参数越界（如耐压低于当前输入网络电压、3.3V 推不动栅极），严禁替换以防烧板
 
@@ -103,6 +103,11 @@ export interface SchematicComponentInstance {
 
 /** 知识库或商城检索出的元器件详细规格与价格模型 */
 export interface PartSpecProfile {
+  /** 编号与制造商型号已交叉核对，不能据此推断可直接替换。 */
+  identityVerified?: boolean;
+  /** 商城以该数量的整数倍销售。 */
+  orderMultiple?: number;
+  snapshotDate?: string;
   /** 标准器件型号 */
   mpn: string;
   /** 品牌 / 厂商（如 "芯洲科技 (SCT)"、"沁恒 (WCH)"、"TI (德州仪器)"） */
@@ -121,6 +126,8 @@ export interface PartSpecProfile {
   unitPriceRmb: number;
   /** 百片批量阶梯单价（人民币元/颗） */
   bulkPriceRmb: number;
+  /** 商城实际报价区间，按整批采购颗数查价。 */
+  priceTiers?: Array<{ startNumber: number; endNumber?: number; price: number }>;
   /** 核心电气边界指标（用于自动防烧板与适用性比对） */
   specs: {
     /** 最低工作输入电压 (V) */
@@ -133,7 +140,7 @@ export interface PartSpecProfile {
     maxCurrentA?: number;
     /** 静态电流 (uA) */
     quiescentCurrentUa?: number;
-    /** MOS 管最大栅极开启阈值电压 Vgs(th) (V) 或推荐最小驱动电压 */
+    /** 用于核对低阻导通的 RDS(on) 测试栅压，非 Vgs(th) */
     minGateDriveV?: number;
     /** MOS 管导通内阻 Rds(on) (mΩ) */
     rdsOnMohm?: number;
@@ -158,7 +165,7 @@ export interface PartSpecProfile {
   pinCompatibleWith?: string[];
   /** 替换时的外围电路调整指引 */
   schematicChangeGuide: string;
-  /** 立创商城实时现货库存数量（实时检索模式下填充） */
+  /** 库存量，由 snapshotDate 或 isLiveFromLcsc 区分来源 */
   stockCount?: number;
   /** 立创商城二级目录名称（如 "DC-DC电源芯片"、"有刷直流电机驱动芯片"） */
   catalogName?: string;
@@ -172,6 +179,12 @@ export interface PartSpecProfile {
 
 /** 单个候选平替方案相对于当前原器件的评估结果 */
 export interface EvaluatedAlternative {
+  /** 该批次实际购买颗数，包含起订量和倍数。 */
+  orderQuantity: number;
+  effectiveUnitPriceRmb?: number;
+  materialCostRmb?: number;
+  feeRmb: number;
+  includedInPlan: boolean;
   /** 候选平替器件档案 */
   candidate: PartSpecProfile;
   /** 电路安全适用性红绿灯 */
@@ -190,6 +203,11 @@ export interface EvaluatedAlternative {
 
 /** 原理图中某类（按型号+封装聚合）器件的完整比对分析项 */
 export interface ComponentComparisonItem {
+  orderQuantity: number;
+  originalMaterialCostRmb?: number;
+  originalFeeRmb: number;
+  plannedCostRmb?: number;
+  reviewNotes: string[];
   /** 聚合的位号列表（如 ["U1", "U2"]） */
   designators: string[];
   /** 单板用量 */
@@ -220,6 +238,8 @@ export interface ComponentComparisonItem {
 
 /** 整板扫描与成本优化总报告 */
 export interface ProjectCostReport {
+  pinOnly: boolean;
+  notices: string[];
   /** 工程名称 */
   projectName: string;
   /** 工程路径或来源标识 */
@@ -232,6 +252,12 @@ export interface ProjectCostReport {
   includeSmtChangeoverFee: boolean;
   /** 汇总统计指标 */
   summary: {
+    pricedLines: number;
+    plannedLines: number;
+    originalFeeRmb: number;
+    optimizedFeeRmb: number;
+    originalAlerts: number;
+    blockedCandidates: number;
     /** 扫描总元件数量 */
     totalComponents: number;
     /** 归并后的 BOM 物料种类数 */
@@ -264,6 +290,7 @@ export interface ProjectCostReport {
 
 /** 多模型厂商同一选型防呆任务兼容性实测记录 */
 export interface ModelProviderBenchRecord {
+  skipped?: boolean;
   /** 厂商显示名称（如 "Google"、"DeepSeek"、"阿里云 (Qwen)"、"智谱AI"） */
   providerName: string;
   /** 模型标识 */

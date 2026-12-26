@@ -1,7 +1,7 @@
 /**
  * 赛事验收测试工程生成器
- * 生成 4 组完整真实的 .eprj3 硬件原理图工程，覆盖：
- * - Case 1: 典型高价进口电源+电机驱动+串口+扩展库阻容控制板（整板综合降本 >65%）
+ * 生成 4 组用于测试的 .eprj3 硬件原理图工程，覆盖：
+ * - Case 1: 典型高价进口电源+电机驱动+串口+扩展库阻容控制板（实价与起订量核算）
  * - Case 2: 24V 工业宽压输入降压与 RS485 采集板（验证 40V 芯片推荐 vs 5.5V/16V 低压芯片与 25V 电容红灯防烧板拦截）
  * - Case 3: 3.3V STM32 单片机跨网表直驱功率 MOS 与无刷半桥板（验证 IRF540N 栅极欠压发热预警 + Pin-to-Pin 驱动/采样降本）
  * - Case 4: 电池供电漏电预警与缺失 C 编号/自定义符号边界工程（验证异常容错零幻觉）
@@ -62,6 +62,9 @@ function buildCompliantEsch2Stream(
       outerObj.id = outer.id;
     }
     lines.push(`${JSON.stringify(outerObj)}||${JSON.stringify(inner)}|`);
+    if (outer.type === 'DOCHEAD') {
+      pushRecord({ type: 'CANVAS', ticket: ticket++, id: 'CANVAS' }, { originX: 0, originY: 0 });
+    }
   };
 
   // 1. 为每种元件生成对应的局部 SYMBOL 文档
@@ -405,7 +408,7 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
           mpn: 'TPS5430DDAR',
           footprint: 'SOIC-8-EP',
           lcscId: 'C9864',
-          smtClass: 'Extended Part',
+          smtClass: 'Basic Part',
           x: 100,
           y: 200,
           pins: [
@@ -418,9 +421,9 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
           key: 'd1',
           designator: 'D1',
           mpn: 'MBRS340T3G',
-          value: 'SS34 40V 3A',
-          footprint: 'SMA(DO-214AC)',
-          lcscId: 'C85099',
+          value: '40V 3A',
+          footprint: 'SMC(DO-214AB)',
+          lcscId: 'C40326',
           smtClass: 'Extended Part',
           x: 180,
           y: 160,
@@ -434,7 +437,7 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
           designator: 'U2',
           mpn: 'LP2985AIM5-3.3/NOPB',
           footprint: 'SOT-23-5',
-          lcscId: 'C9250',
+          lcscId: 'C16085',
           smtClass: 'Extended Part',
           x: 280,
           y: 200,
@@ -447,9 +450,9 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
         {
           key: 'u3',
           designator: 'U3',
-          mpn: 'TB6612FNG,C,8,EL',
+          mpn: 'TB6612FNG(O,C,8,EL',
           footprint: 'SSOP-24',
-          lcscId: 'C82933',
+          lcscId: 'C141517',
           smtClass: 'Extended Part',
           x: 420,
           y: 200,
@@ -462,7 +465,7 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
           key: 'u4',
           designator: 'U4',
           mpn: 'FT232RL-REEL',
-          footprint: 'SSOP-28',
+          footprint: 'SSOP-28-208mil',
           lcscId: 'C8690',
           smtClass: 'Extended Part',
           x: 560,
@@ -477,8 +480,8 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
           designator: 'C1',
           mpn: 'GRM21BR61C106KE15L',
           value: '10uF',
-          footprint: 'C0805',
-          lcscId: 'C17024',
+          footprint: '0805',
+          lcscId: 'C77075',
           smtClass: 'Extended Part',
           x: 240,
           y: 120,
@@ -490,10 +493,10 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
         {
           key: 'r1',
           designator: 'R1',
-          mpn: 'ERA-3AEB103V',
-          value: '10k',
-          footprint: 'R0603',
-          lcscId: 'C137388',
+          mpn: 'RC0603FR-0710KL',
+          value: '10k 1%',
+          footprint: '0603',
+          lcscId: 'C98220',
           smtClass: 'Extended Part',
           x: 340,
           y: 120,
@@ -515,9 +518,9 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
         {
           key: 'u1',
           designator: 'U1',
-          mpn: 'LM2596S-5.0',
+          mpn: 'LM2596S-5.0/NOPB',
           footprint: 'TO-263-5',
-          lcscId: 'C29781',
+          lcscId: 'C116713',
           smtClass: 'Extended Part',
           x: 120,
           y: 220,
@@ -530,11 +533,11 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
         {
           key: 'c_in',
           designator: 'C1',
-          mpn: 'GRM21BR61H106KA43L',
+          mpn: 'GRM21BR61H106KE43L',
           value: '10uF 50V',
-          footprint: 'C0805',
-          lcscId: 'C184888',
-          smtClass: 'Extended Part',
+          footprint: '0805',
+          lcscId: 'C440198',
+          smtClass: 'Basic Part',
           x: 60,
           y: 150,
           pins: [
@@ -546,7 +549,7 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
           key: 'u2',
           designator: 'U2',
           mpn: 'MAX485ESA+T',
-          footprint: 'SOP-8',
+          footprint: 'SOIC-8',
           lcscId: 'C19738',
           smtClass: 'Extended Part',
           x: 280,
@@ -560,8 +563,8 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
           key: 'u3',
           designator: 'U3',
           mpn: 'OPA2333AIDR',
-          footprint: 'SOIC-8',
-          lcscId: 'C38370',
+          footprint: 'SOP-8',
+          lcscId: 'C38732',
           smtClass: 'Extended Part',
           x: 420,
           y: 220,
@@ -584,9 +587,9 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
           key: 'u_mcu',
           designator: 'U1',
           mpn: 'STM32F103C8T6',
-          footprint: 'LQFP-48',
+          footprint: 'LQFP-48(7x7)',
           lcscId: 'C8734',
-          smtClass: 'Basic Part',
+          smtClass: 'Extended Part',
           x: 120,
           y: 200,
           pins: [
@@ -599,8 +602,8 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
           key: 'q1',
           designator: 'Q1',
           mpn: 'IRF540NPBF',
-          footprint: 'TO-220-3',
-          lcscId: 'C2590',
+          footprint: 'TO-220AB',
+          lcscId: 'C2566',
           smtClass: 'Extended Part',
           x: 260,
           y: 200,
@@ -614,8 +617,8 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
           key: 'u2',
           designator: 'U2',
           mpn: 'IR2104STRPBF',
-          footprint: 'SOP-8',
-          lcscId: 'C23612',
+          footprint: 'SOIC-8',
+          lcscId: 'C2960',
           smtClass: 'Extended Part',
           x: 380,
           y: 200,
@@ -628,8 +631,8 @@ export async function generateAllExamples(rootDir: string): Promise<void> {
           key: 'u3',
           designator: 'U3',
           mpn: 'INA199A1DCKR',
-          footprint: 'SC-70-6',
-          lcscId: 'C77928',
+          footprint: 'SOT-363(SC-70-6)',
+          lcscId: 'C59135',
           smtClass: 'Extended Part',
           x: 500,
           y: 200,
