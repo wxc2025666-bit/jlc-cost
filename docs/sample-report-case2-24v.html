@@ -1,259 +1,325 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8" />
-<title>JLC-CostPilot 选型比价与防烧板报告 - case2-24v-industrial-buck</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>case2-24v-industrial-buck · BOM 选型审查 | JLC-CostPilot</title>
 <style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f4f6f9; color: #1e293b; margin: 0; padding: 24px; }
-  .container { max-width: 1320px; margin: 0 auto; }
-  .hero { background: linear-gradient(135deg, #1e40af, #2563eb); color: #fff; border-radius: 12px; padding: 24px 28px; margin-bottom: 20px; box-shadow: 0 6px 20px rgba(37,99,235,0.18); }
-  .hero h1 { margin: 0 0 8px; font-size: 22px; }
-  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 18px; }
-  .kpi { background: rgba(255,255,255,0.14); border-radius: 8px; padding: 14px; }
-  .kpi .label { font-size: 12px; opacity: 0.88; }
-  .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
-  .card { background: #fff; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
-  .card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-  .des-tag { background: #dbeafe; color: #1d4ed8; font-weight: 700; padding: 3px 8px; border-radius: 5px; margin-right: 8px; }
-  .cat-tag { background: #f1f5f9; color: #475569; font-size: 12px; padding: 2px 8px; border-radius: 4px; margin-left: 8px; }
-  .ctx-bar { background: #eff6ff; color: #1e3a8a; font-size: 13px; padding: 8px 12px; border-radius: 6px; margin-bottom: 10px; }
-  .hazard-banner { background: #fef2f2; border-left: 4px solid #dc2626; color: #991b1b; padding: 10px 12px; border-radius: 4px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
-  th { background: #f8fafc; color: #475569; font-weight: 600; white-space: nowrap; }
-  .row-danger { background: #fff5f5; color: #7f1d1d; }
-  .row-safe { background: #f0fdf4; }
-  .saving-cell { font-weight: 700; color: #15803d; white-space: nowrap; }
-  .row-danger .saving-cell { color: #dc2626; }
-  .lcsc { color: #2563eb; font-family: monospace; }
+:root{--ink:#162d3a;--muted:#526976;--line:#dbe4e7;--teal:#006957}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f2f6f7;color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main{width:min(1120px,94%);margin:0 auto}
+header,.brand,.headline,#toolbar,#filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.headline,#toolbar{justify-content:space-between}
+header{padding:22px 0}
+.brand{font-size:18px;font-weight:700;gap:8px}
+.brand span{font-size:14px;font-weight:500;color:var(--muted)}
+svg{color:var(--teal);width:29px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(20px,3vw,29px);letter-spacing:-.02em;line-height:1.35}
+.overview{padding:25px 30px;border-radius:14px;color:white;background:#12353f}
+.basis{color:#d0e0e4;margin-top:6px;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:20px 0 12px;gap:14px;padding:18px 0;border-block:1px solid #385760}
+.stats span{color:#d0e0e4;font-size:13px}
+.stats b{display:block;font-size:clamp(21px,3vw,30px);letter-spacing:-.02em}
+.saving b{color:#7ce5c3}
+.scope,#count,footer,.meta,details,.empty{color:var(--muted);font-size:13px}
+.scope{margin:12px 2px 22px}
+button,input{padding:8px 13px;background:white;border:1px solid var(--line);border-radius:8px;font:inherit;color:inherit}
+button,summary{cursor:pointer}
+button:hover{border-color:var(--teal)}
+button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:white}
+button b{margin-left:4px}
+:focus-visible{outline:3px solid #3688cc;outline-offset:2px}
+input{width:220px;max-width:100%}
+#filters{gap:6px}
+#count{margin:12px 0}
+article{background:white;border-radius:12px;border:1px solid var(--line);margin-bottom:18px;overflow:hidden}
+.origin{padding:20px 23px}
+.headline{align-items:start}
+h2{font-size:19px;line-height:1.45}
+h2 span{color:var(--teal);margin-right:5px}
+h3{font-size:16px;margin-top:6px}
+.purchase{text-align:right}
+.meta{margin-top:3px}
+.context,details{margin-top:6px}
+details>div{padding-left:15px}
+.alert,.note{margin-top:10px;background:#fff4e1;color:#84450c;border-radius:6px;padding:7px 12px}
+.alert{background:#fff0ee;color:#a32d23}
+.candidate{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,2.55fr) minmax(0,1fr);gap:20px;padding:17px 23px;border-top:1px solid var(--line);align-items:start}
+.planned{background:#f0fbf7;box-shadow:inset 4px 0 var(--teal)}
+.quote{grid-column:3;grid-row:1;text-align:right}
+.planned .quote{color:var(--teal)}
+.why{grid-column:2;grid-row:1}
+.badge,.chosen{display:inline-block;border-radius:5px;padding:2px 8px;background:#e0f6ec;color:var(--teal);font-size:12px;font-weight:600}
+.danger .badge{background:#ffe6e1;color:#a1261e}
+.warning .badge{background:#fff0ce;color:#864409}
+.chosen{background:var(--teal);color:white}
+a{color:#006780;text-underline-offset:3px}
+.empty{padding:16px 22px;border-top:1px solid var(--line)}
+footer{padding:14px 0 30px}
+@media(max-width:820px){
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .candidate{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:10px}
+  .quote{grid-column:2}
+  .why{grid-column:1/-1;grid-row:2}
+  input{width:100%}
+}
+@media(max-width:560px){
+  header{padding:14px 0}.brand span{display:none}
+  .overview,.origin,.candidate{padding:16px}
+  .purchase{text-align:left}
+  .headline{display:block}.purchase{margin-top:8px}
+  button{font-size:13px;padding:7px 9px}h2{font-size:17px}
+}
+@media print{
+  body{background:white;font-size:10pt}
+  main{width:100%}
+  header button,#toolbar{display:none}
+  .overview{background:white;padding:0}
+  .overview,.stats span,.stats b,.basis{color:black}
+  .candidate,.origin{break-inside:avoid}
+  .origin{break-after:avoid}
+  article{overflow:visible}
+}
 </style>
 </head>
 <body>
-<div class="container">
-  <div class="hero">
-    <h1>JLC-CostPilot 实时选型平替比价与防烧板审查报告 — case2-24v-industrial-buck</h1>
-    <div>核算基准：5 片打样 | 包含嘉立创经济型 SMT 扩展库 ¥20/种 换料费</div>
-    <div class="kpi-grid">
-      <div class="kpi"><div class="label">优化前综合总价</div><div class="val">¥190.75</div></div>
-      <div class="kpi"><div class="label">安全平替后总价</div><div class="val">¥9.20</div></div>
-      <div class="kpi"><div class="label">预计立省金额</div><div class="val">¥181.55 (-95.2%)</div></div>
-      <div class="kpi"><div class="label">防烧板风险拦截/预警</div><div class="val">3 次</div></div>
+<main>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true">
+        <path d="M2 10h9l10 10h5M2 18h6l11 11h15M18 3v4l6 6h10"/>
+        <circle cx="29" cy="20" r="3"/><circle cx="7" cy="28" r="2.6"/>
+      </svg>
+      JLC-CostPilot <span> / BOM 选型审查</span>
+    </div>
+    <button type="button" id="print" hidden>打印报告</button>
+  </header>
+  <div class="overview">
+    <h1>case2-24v-industrial-buck</h1>
+    <div class="basis">5 片 · 允许改版 · 扩展库换料费按 ¥20/种估算</div>
+    <div class="stats">
+      <div><span>原方案估算</span><b>¥161.26</b></div>
+      <div><span>候选方案估算</span><b>¥110.46</b></div>
+      <div class="saving"><span>批次预计节省</span><b>¥50.80</b></div>
+      <div><span>预计降幅</span><b>31.5%</b></div>
+    </div>
+    <div class="basis">4 颗 · 已计价 4/4 种 · 计入方案 1 种 · 换料费 ¥60.00 → ¥40.00</div>
+  </div>
+  <div class="scope">仅汇总有报价的物料。初筛通过仍需核对引脚、外围、负载和散热，未计改版成本。</div>
+  <div id="toolbar" hidden>
+    <div id="filters" role="group" aria-label="筛选物料">
+      <button type="button" data-filter="all" aria-pressed="true">全部 <b>4</b></button><button type="button" data-filter="plan" aria-pressed="false">计入方案 <b>1</b></button><button type="button" data-filter="alert" aria-pressed="false">原件告警 <b>0</b></button><button type="button" data-filter="blocked" aria-pressed="false">拦截候选 <b>4</b></button><button type="button" data-filter="unknown" aria-pressed="false">未匹配 <b>0</b></button>
+    </div>
+    <input type="search" id="query" aria-label="查找位号、型号或编号" placeholder="查找位号、型号或编号">
+  </div>
+  <div id="count" role="status">原件告警 0 项 · 已拦截 4 个候选 · 未匹配 0 种</div>
+  <article data-plan="1" data-alert="0">
+    <div class="origin">
+      <div class="headline">
+        <div><h2><span>U1</span> LM2596S-5.0/NOPB</h2>
+          <div class="meta">C116713 · TO-263-5 · 扩展库 · 快照 2026-12-26 · 库存 4650 颗</div></div>
+        <div class="purchase"><strong>¥9.48 × 5 颗 · 换料费 ¥20.00</strong><div class="meta">原料采购 · 单板 1 颗</div></div>
+      </div>
+      <div class="context">DC-DC 开关稳压芯片 · 输入 24V · 输出 5V</div>
+
+      <details><summary>查看网络依据（2）</summary><div>输入/供电引脚 VIN 连接网络 &quot;VIN_24V&quot; (24V)</div><div>输出引脚 OUT 连接网络 &quot;+5V&quot; (5V)</div></details>
+    </div>
+    <div class="candidate safe planned">
+    <div class="name"><span class="badge">初筛通过</span>
+      <span class="chosen">计入方案</span>
+      <h3>TPS5430DDAR</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C9864.html" rel="noreferrer" target="_blank">C9864 ↗</a> · 需改版</div></div>
+    <div class="quote"><strong>省 ¥50.80</strong><div class="meta">¥3.32 × 5 颗</div></div>
+    <div class="why">上限检查通过，上限 36V &gt; 当前电路 24V
+      <div class="meta">适用电压 5.5V~36V · 输出电压 可调输出 · 最大电流 3A · 整流 异步</div>
+      <div class="meta">TI(德州仪器) · SOIC-8-EP · 基础库 · 快照 2026-12-26 · 库存 186378 颗</div>
+    </div>
+  </div><div class="candidate safe">
+    <div class="name"><span class="badge">初筛通过</span>
+
+      <h3>SCT2430STER</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C509397.html" rel="noreferrer" target="_blank">C509397 ↗</a> · 需改版</div></div>
+    <div class="quote"><strong>未计入 · 省 ¥9.00</strong><div class="meta">¥7.68 × 5 颗 · 换料费 ¥20.00</div></div>
+    <div class="why">上限检查通过，上限 40V &gt; 当前电路 24V
+      <div class="meta">适用电压 3.8V~40V · 输出电压 可调输出 · 最大电流 3.5A · 整流 同步</div>
+      <div class="meta">SCT(芯洲科技) · ESOP-8 · 扩展库 · 快照 2026-12-26 · 库存 1967 颗</div>
+    </div>
+  </div><div class="candidate safe">
+    <div class="name"><span class="badge">初筛通过</span>
+
+      <h3>SCT2630STER</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C2916525.html" rel="noreferrer" target="_blank">C2916525 ↗</a> · 需改版</div></div>
+    <div class="quote"><strong>未计入 · 增加 ¥36.10</strong><div class="meta">¥16.70 × 5 颗 · 换料费 ¥20.00</div></div>
+    <div class="why">上限检查通过，上限 60V &gt; 当前电路 24V
+      <div class="meta">适用电压 4.5V~60V · 输出电压 可调输出 · 最大电流 3A · 整流 异步</div>
+      <div class="meta">SCT(芯洲科技) · ESOP-8 · 扩展库 · 快照 2026-12-26 · 库存 3805 颗</div>
+    </div>
+  </div><div class="candidate warning">
+    <div class="name"><span class="badge">待复核</span>
+
+      <h3>ETA2842S2G</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C22362746.html" rel="noreferrer" target="_blank">C22362746 ↗</a> · 需改版</div></div>
+    <div class="quote"><strong>未计入 · 省 ¥41.06</strong><div class="meta">¥1.2687 × 5 颗 · 换料费 ¥20.00</div></div>
+    <div class="why">上限检查通过，上限 38V &gt; 当前电路 24V；电流上限注意：最大输出 1A（原型号 3A），请确认实际负载电流在此范围内
+      <div class="meta">适用电压 4V~38V · 输出电压 可调输出 · 最大电流 1A · 整流 异步</div>
+      <div class="meta">ETA(钰泰) · SOT-23-6 · 扩展库 · 快照 2026-12-26 · 库存 317 颗</div>
+    </div>
+  </div><div class="candidate warning">
+    <div class="name"><span class="badge">待复核</span>
+
+      <h3>MP1584EN-LF-Z</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C15051.html" rel="noreferrer" target="_blank">C15051 ↗</a> · 需改版</div></div>
+    <div class="quote"><strong>未计入 · 增加 ¥42.60</strong><div class="meta">¥18.00 × 5 颗 · 换料费 ¥20.00</div></div>
+    <div class="why">耐压余量偏紧：芯片上限 28V，当前电路 24V，注意抑制电源热插拔尖峰
+      <div class="meta">适用电压 4.5V~28V · 输出电压 可调输出 · 最大电流 3A · 整流 异步</div>
+      <div class="meta">MPS(芯源) · SOIC-8-EP · 扩展库 · 快照 2026-12-26 · 库存 8903 颗</div>
+    </div>
+  </div><div class="candidate danger">
+    <div class="name"><span class="badge">已拦截</span>
+
+      <h3>MT2492</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C89358.html" rel="noreferrer" target="_blank">C89358 ↗</a> · 需改版</div></div>
+    <div class="quote"><strong>不计入</strong><div class="meta">¥0.2742 × 5 颗 · 换料费 ¥20.00</div></div>
+    <div class="why">防烧板拦截：MT2492 最高耐压仅 16V，低于当前原理图电源网络 24V，超出规则允许范围。
+      <div class="meta">适用电压 4.5V~16V · 输出电压 可调输出 · 最大电流 2A · 整流 同步</div>
+      <div class="meta">西安航天民芯 · SOT-23-6 · 扩展库 · 快照 2026-12-26 · 库存 13600 颗</div>
+    </div>
+  </div><div class="candidate danger">
+    <div class="name"><span class="badge">已拦截</span>
+
+      <h3>SY8089AAAC</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C78988.html" rel="noreferrer" target="_blank">C78988 ↗</a> · 需改版</div></div>
+    <div class="quote"><strong>不计入</strong><div class="meta">¥0.8692 × 5 颗 · 换料费 ¥20.00</div></div>
+    <div class="why">防烧板拦截：SY8089AAAC 最高耐压仅 5.5V，低于当前原理图电源网络 24V，超出规则允许范围。
+      <div class="meta">适用电压 2.7V~5.5V · 输出电压 可调输出 · 最大电流 2A · 整流 同步</div>
+      <div class="meta">Silergy(矽力杰) · SOT-23-5 · 扩展库 · 快照 2026-12-26 · 库存 334 颗</div>
     </div>
   </div>
-  <section class="card">
-        <div class="card-header">
-          <div>
-            <span class="des-tag">U3</span>
-            <strong>OPA2333AIDR</strong>
-            <span class="cat-tag">运放 / 电流采样芯片</span>
-          </div>
-          <div class="orig-meta">
-            当前单价 <strong>¥11.50</strong> × 1颗 | 🟠 扩展库(+¥20换料费)
-          </div>
-        </div>
-        <div class="ctx-bar">🔌 电路网络识别：输入/供电引脚 V+ 连接网络 &quot;+5V&quot; (5V)</div>
-        
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>安全红绿灯</th><th>候选平替型号</th><th>厂商</th><th>单价</th><th>嘉立创SMT库别</th><th>核心适用参数</th><th>替换难度</th><th>5片综合节省</th><th>适用性与防坑依据</th>
-              </tr>
-            </thead>
-            <tbody><tr class="row-warn">
-            <td><span class="badge badge-warning">🟡 注意边界</span></td>
-            <td><strong>LMV358IDR</strong><br/><span class="lcsc">C7972</span> · SOIC-8</td>
-            <td>通用 / 国产轨到轨</td>
-            <td><strong>¥0.26</strong><br/><small>百片 ¥0.18</small></td>
-            <td>🟢 基础库(免换料费)</td>
-            <td>2.7~5.5V | 轨到轨输出通用双运放 | SMT 基础库!</td>
-            <td>Pin-to-Pin 原位直替</td>
-            <td class="saving-cell">立省 ¥76.20</td>
-            <td><strong>耐压余量偏紧：芯片上限 5.5V，当前电路 5V，注意抑制电源热插拔尖峰</strong><br/><small>3.3V/5V 单电源常规信号调理极高性价比基础库双运放（克服传统 LM358 在 3.3V 下最高只能输出 1.8V 的死区缺陷）。</small></td>
-          </tr>
-<tr class="row-warn">
-            <td><span class="badge badge-warning">🟡 注意边界</span></td>
-            <td><strong>RS8552XK</strong><br/><span class="lcsc">C255568</span> · SOP-8</td>
-            <td>润石科技 (RUNIC)</td>
-            <td><strong>¥1.35</strong><br/><small>百片 ¥0.98</small></td>
-            <td>🟢 优选库(免换料费)</td>
-            <td>2.5~5.5V | 自稳零超低失调轨到轨双运放 | Pin-to-Pin 直替 OPA2333</td>
-            <td>Pin-to-Pin 原位直替</td>
-            <td class="saving-cell">立省 ¥70.75</td>
-            <td><strong>耐压余量偏紧：芯片上限 5.5V，当前电路 5V，注意抑制电源热插拔尖峰</strong><br/><small>国产零漂移精密轨到轨双运放，SOP-8 原位直替 OPA2333，单颗立省 ¥10+ 且属 SMT 优选库！</small></td>
-          </tr></tbody>
-          </table>
-        </div>
-      </section>
-<section class="card">
-        <div class="card-header">
-          <div>
-            <span class="des-tag">U2</span>
-            <strong>MAX485ESA+T</strong>
-            <span class="cat-tag">RS485 / CAN 收发器</span>
-          </div>
-          <div class="orig-meta">
-            当前单价 <strong>¥5.80</strong> × 1颗 | 🟠 扩展库(+¥20换料费)
-          </div>
-        </div>
-        <div class="ctx-bar">🔌 电路网络识别：输入/供电引脚 VCC 连接网络 &quot;+5V&quot; (5V)</div>
-        
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>安全红绿灯</th><th>候选平替型号</th><th>厂商</th><th>单价</th><th>嘉立创SMT库别</th><th>核心适用参数</th><th>替换难度</th><th>5片综合节省</th><th>适用性与防坑依据</th>
-              </tr>
-            </thead>
-            <tbody><tr class="row-warn">
-            <td><span class="badge badge-warning">🟡 注意边界</span></td>
-            <td><strong>SIT3088EESA</strong><br/><span class="lcsc">C284086</span> · SOP-8</td>
-            <td>芯力特 (SIT)</td>
-            <td><strong>¥0.65</strong><br/><small>百片 ¥0.46</small></td>
-            <td>🟢 优选库(免换料费)</td>
-            <td>3.0~5.5V 宽压兼容(3.3V/5V通吃) | ±15kV ESD | Pin-to-Pin 直替 MAX485/3485</td>
-            <td>Pin-to-Pin 原位直替</td>
-            <td class="saving-cell">立省 ¥45.75</td>
-            <td><strong>耐压余量偏紧：芯片上限 5.5V，当前电路 5V，注意抑制电源热插拔尖峰</strong><br/><small>国产工业级宽供电 RS485 收发器，3.3V 和 5V 系统通用，SOP-8 原位直替 MAX485，单价仅六毛五！</small></td>
-          </tr></tbody>
-          </table>
-        </div>
-      </section>
-<section class="card">
-        <div class="card-header">
-          <div>
-            <span class="des-tag">U1</span>
-            <strong>LM2596S-5.0</strong>
-            <span class="cat-tag">DC-DC 开关稳压芯片</span>
-          </div>
-          <div class="orig-meta">
-            当前单价 <strong>¥4.50</strong> × 1颗 | 🟠 扩展库(+¥20换料费)
-          </div>
-        </div>
-        <div class="ctx-bar">🔌 电路网络识别：输入/供电引脚 VIN 连接网络 &quot;VIN_24V&quot; (24V)；输出引脚 OUT 连接网络 &quot;+5V&quot; (5V)</div>
-        
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>安全红绿灯</th><th>候选平替型号</th><th>厂商</th><th>单价</th><th>嘉立创SMT库别</th><th>核心适用参数</th><th>替换难度</th><th>5片综合节省</th><th>适用性与防坑依据</th>
-              </tr>
-            </thead>
-            <tbody><tr class="row-safe">
-            <td><span class="badge badge-safe">🟢 安全适用</span></td>
-            <td><strong>ETA2842S2G</strong><br/><span class="lcsc">C268715</span> · SOT-23-6</td>
-            <td>钰泰半导体 (ETA)</td>
-            <td><strong>¥0.78</strong><br/><small>百片 ¥0.56</small></td>
-            <td>🟢 优选库(免换料费)</td>
-            <td>4.5~38V 宽压 | 3A | SOT-23-6 超小封装 | 同步整流</td>
-            <td>选型期局部重绘</td>
-            <td class="saving-cell">立省 ¥38.60</td>
-            <td><strong>耐压安全：上限 38V &gt; 当前电路 24V（余量充足）</strong><br/><small>高耐压（38V）小体积 3A 同步降压，适合空间受限的 12V/24V 控制板降压到 5V 或 3.3V。</small></td>
-          </tr>
-<tr class="row-safe">
-            <td><span class="badge badge-safe">🟢 安全适用</span></td>
-            <td><strong>SCT2430STER</strong><br/><span class="lcsc">C500765</span> · ESOP-8</td>
-            <td>芯洲科技 (SCT)</td>
-            <td><strong>¥0.85</strong><br/><small>百片 ¥0.62</small></td>
-            <td>🟢 优选库(免换料费)</td>
-            <td>3.8~40V 宽压 | 3.5A | 570kHz | 同步整流(免肖特基)</td>
-            <td>选型期局部重绘</td>
-            <td class="saving-cell">立省 ¥38.25</td>
-            <td><strong>耐压安全：上限 40V &gt; 当前电路 24V（余量充足）</strong><br/><small>24V/12V 工业与机器人供电国产王牌平替！耐压高达 40V，内置下管省去一颗肖特基二极管，属 SMT 优选库免换料费。</small></td>
-          </tr>
-<tr class="row-safe">
-            <td><span class="badge badge-safe">🟢 安全适用</span></td>
-            <td><strong>TPS5430DDAR</strong><br/><span class="lcsc">C9864</span> · SOIC-8-EP</td>
-            <td>TI (德州仪器)</td>
-            <td><strong>¥7.80</strong><br/><small>百片 ¥5.90</small></td>
-            <td>🟠 扩展库(+¥20换料费)</td>
-            <td>5.5~36V 输入 | 3A | 500kHz | 异步(需外部肖特基)</td>
-            <td>选型期局部重绘</td>
-            <td class="saving-cell">立省 ¥-16.50</td>
-            <td><strong>耐压安全：上限 36V &gt; 当前电路 24V（余量充足）</strong><br/><small>电赛传统老教程常用宽压降压芯片，可靠性高但溢价明显，且需外接肖特基续流二极管并属 SMT 扩展库。</small></td>
-          </tr>
-<tr class="row-warn">
-            <td><span class="badge badge-warning">🟡 注意边界</span></td>
-            <td><strong>MP1584EN-LF-Z</strong><br/><span class="lcsc">C14259</span> · SOIC-8-EP</td>
-            <td>MPS (芯源系统)</td>
-            <td><strong>¥3.90</strong><br/><small>百片 ¥2.90</small></td>
-            <td>🟠 扩展库(+¥20换料费)</td>
-            <td>4.5~28V 输入 | 3A | 高频可调 | 异步(需肖特基)</td>
-            <td>选型期局部重绘</td>
-            <td class="saving-cell">立省 ¥3.00</td>
-            <td><strong>耐压余量偏紧：芯片上限 28V，当前电路 24V，注意抑制电源热插拔尖峰</strong><br/><small>常见航模降压模块主控，高频小电感，但单价仍偏高且异步架构需要续流二极管。</small></td>
-          </tr>
-<tr class="row-danger">
-            <td><span class="badge badge-danger">🔴 严禁替换(防烧板)</span></td>
-            <td><strong>SY8089AAAC</strong><br/><span class="lcsc">C78988</span> · SOT-23-5</td>
-            <td>矽力杰 (Silergy)</td>
-            <td><strong>¥0.28</strong><br/><small>百片 ¥0.19</small></td>
-            <td>🟢 基础库(免换料费)</td>
-            <td>2.7~5.5V 低压输入(上限5.5V!) | 2A | 1.5MHz | SMT 基础库</td>
-            <td>选型期局部重绘</td>
-            <td class="saving-cell">严禁替换</td>
-            <td><strong>防烧板拦截：SY8089AAAC 最高耐压仅 5.5V，低于当前原理图电源网络 24V，替换后上电必烧毁！</strong><br/><small>USB 5V 或单节锂电池高效转 3.3V/1.8V 黄金型号（效率 &gt;92%，远优于 AMS1117 发热方案），SMT 基础库。</small></td>
-          </tr>
-<tr class="row-danger">
-            <td><span class="badge badge-danger">🔴 严禁替换(防烧板)</span></td>
-            <td><strong>MT2492</strong><br/><span class="lcsc">C89358</span> · SOT-23-6</td>
-            <td>航天民芯 ( Xi’an Aerosemi )</td>
-            <td><strong>¥0.32</strong><br/><small>百片 ¥0.22</small></td>
-            <td>🟢 基础库(免换料费)</td>
-            <td>4.5~16V 输入(上限16V!) | 2A | 同步整流 | SMT 基础库</td>
-            <td>选型期局部重绘</td>
-            <td class="saving-cell">严禁替换</td>
-            <td><strong>防烧板拦截：MT2492 最高耐压仅 16V，低于当前原理图电源网络 24V，替换后上电必烧毁！</strong><br/><small>12V/9V 输入转 5V/3.3V 极致省钱神器，属于嘉立创 SMT 基础库，单价仅三毛钱。</small></td>
-          </tr></tbody>
-          </table>
-        </div>
-      </section>
-<section class="card">
-        <div class="card-header">
-          <div>
-            <span class="des-tag">C1</span>
-            <strong>GRM21BR61H106KA43L</strong>
-            <span class="cat-tag">无源器件 / 二极管 / 晶振</span>
-          </div>
-          <div class="orig-meta">
-            当前单价 <strong>¥0.35</strong> × 1颗 | 🟠 扩展库(+¥20换料费)
-          </div>
-        </div>
-        <div class="ctx-bar">🔌 电路网络识别：从关联电源网络 &quot;VIN_24V&quot; 推断最高工作电压 24V</div>
-        
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>安全红绿灯</th><th>候选平替型号</th><th>厂商</th><th>单价</th><th>嘉立创SMT库别</th><th>核心适用参数</th><th>替换难度</th><th>5片综合节省</th><th>适用性与防坑依据</th>
-              </tr>
-            </thead>
-            <tbody><tr class="row-safe">
-            <td><span class="badge badge-safe">🟢 安全适用</span></td>
-            <td><strong>CL21B106KBQNNNE_50V</strong><br/><span class="lcsc">C45783</span> · C0805</td>
-            <td>三星 / 国巨 50V 高压规格</td>
-            <td><strong>¥0.15</strong><br/><small>百片 ¥0.11</small></td>
-            <td>🟢 优选库(免换料费)</td>
-            <td>10uF | 50V 高耐压 | X7R/X5R | 0805 | SMT 优选库(免换料费)</td>
-            <td>Pin-to-Pin 原位直替</td>
-            <td class="saving-cell">立省 ¥21.00</td>
-            <td><strong>耐压安全：上限 50V &gt; 当前电路 24V（余量充足）</strong><br/><small>专为 24V 工业输入端准备的 50V 耐压 0805 10uF 优选库电容，既免换料费又留足 2 倍耐压安全余量！</small></td>
-          </tr>
-<tr class="row-danger">
-            <td><span class="badge badge-danger">🔴 严禁替换(防烧板)</span></td>
-            <td><strong>CL21A106KAYNNNE</strong><br/><span class="lcsc">C15850</span> · C0805</td>
-            <td>三星 (Samsung) / 嘉立创基础库</td>
-            <td><strong>¥0.06</strong><br/><small>百片 ¥0.04</small></td>
-            <td>🟢 基础库(免换料费)</td>
-            <td>10uF | 25V 耐压(注意 24V 总线建议用 50V 款!) | X5R | 0805 | SMT 基础库</td>
-            <td>Pin-to-Pin 原位直替</td>
-            <td class="saving-cell">严禁替换</td>
-            <td><strong>电容耐压余量严重不足：额定 25V 贴片电容直接用于 24V 输入电源轨易因浪涌与直流偏置击穿，严禁替换（请选 50V 规格）！</strong><br/><small>嘉立创 SMT 基础库 0805 10uF/25V 滤波电容，适合 3.3V/5V/12V 电源滤波，免 ¥20 换料费。</small></td>
-          </tr></tbody>
-          </table>
-        </div>
-      </section>
-</div>
+  </article><article data-plan="0" data-alert="0">
+    <div class="origin">
+      <div class="headline">
+        <div><h2><span>C1</span> GRM21BR61H106KE43L</h2>
+          <div class="meta">C440198 · 0805 · 基础库 · 快照 2026-12-26 · 库存 61889 颗</div></div>
+        <div class="purchase"><strong>¥0.9824 × 5 颗</strong><div class="meta">原料采购 · 单板 1 颗</div></div>
+      </div>
+      <div class="context">无源器件 / 二极管 / 晶振 · 输入 24V</div>
+
+      <details><summary>查看网络依据（1）</summary><div>依据引脚 1 所在网络 &quot;VIN_24V&quot; 估计电压 24V</div></details>
+    </div>
+    <div class="candidate safe">
+    <div class="name"><span class="badge">初筛通过</span>
+
+      <h3>HGC0805R5106K500NSLJ</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C22367830.html" rel="noreferrer" target="_blank">C22367830 ↗</a> · 引脚兼容候选</div></div>
+    <div class="quote"><strong>未计入 · 增加 ¥17.26</strong><div class="meta">¥0.4349 × 5 颗 · 换料费 ¥20.00</div></div>
+    <div class="why">上限检查通过，上限 50V &gt; 当前电路 24V
+      <div class="meta">规格 10 μF ±10% X5R · 最高耐压 50V</div>
+      <div class="meta">Chinocera(华瓷) · 0805 · 扩展库 · 快照 2026-12-26 · 库存 54059 颗</div>
+    </div>
+  </div><div class="candidate danger">
+    <div class="name"><span class="badge">已拦截</span>
+
+      <h3>CL21A106KAYNNNE</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C15850.html" rel="noreferrer" target="_blank">C15850 ↗</a> · 引脚兼容候选</div></div>
+    <div class="quote"><strong>不计入</strong><div class="meta">¥0.1349 × 20 颗</div></div>
+    <div class="why">电容耐压余量严重不足：额定 25V 贴片电容未达到本工具 24V × 1.3 的设计余量要求，需复核直流偏压与浪涌。
+      <div class="meta">规格 10 μF ±10% X5R · 最高耐压 25V</div>
+      <div class="meta">SAMSUNG(三星) · 0805 · 基础库 · 快照 2026-12-26 · 库存 95211 颗</div>
+    </div>
+  </div><div class="candidate danger">
+    <div class="name"><span class="badge">已拦截</span>
+
+      <h3>GRM21BR61C106KE15L</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C77075.html" rel="noreferrer" target="_blank">C77075 ↗</a> · 引脚兼容候选</div></div>
+    <div class="quote"><strong>不计入</strong><div class="meta">¥0.1869 × 20 颗 · 换料费 ¥20.00</div></div>
+    <div class="why">防烧板拦截：GRM21BR61C106KE15L 最高耐压仅 16V，低于当前原理图电源网络 24V，超出规则允许范围。
+      <div class="meta">规格 10 μF ±10% X5R · 最高耐压 16V</div>
+      <div class="meta">muRata(村田) · 0805 · 扩展库 · 快照 2026-12-26 · 库存 14725 颗</div>
+    </div>
+  </div>
+  </article><article data-plan="0" data-alert="0">
+    <div class="origin">
+      <div class="headline">
+        <div><h2><span>U2</span> MAX485ESA+T</h2>
+          <div class="meta">C19738 · SOIC-8 · 扩展库 · 快照 2026-12-26 · 库存 144430 颗</div></div>
+        <div class="purchase"><strong>¥5.61 × 5 颗 · 换料费 ¥20.00</strong><div class="meta">原料采购 · 单板 1 颗</div></div>
+      </div>
+      <div class="context">RS485 / CAN 收发器 · 输入 5V</div>
+
+      <details><summary>查看网络依据（1）</summary><div>输入/供电引脚 VCC 连接网络 &quot;+5V&quot; (5V)</div></details>
+    </div>
+    <div class="candidate warning">
+    <div class="name"><span class="badge">待复核</span>
+
+      <h3>SIT3088EESA</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C601074.html" rel="noreferrer" target="_blank">C601074 ↗</a> · 需改版</div></div>
+    <div class="quote"><strong>未计入 · 省 ¥20.04</strong><div class="meta">¥1.6011 × 5 颗 · 换料费 ¥20.00</div></div>
+    <div class="why">耐压余量偏紧：芯片上限 5.5V，当前电路 5V，注意抑制电源热插拔尖峰
+      <div class="meta">适用电压 3V~5.5V</div>
+      <div class="meta">SIT(芯力特) · SOP-8 · 扩展库 · 快照 2026-12-26 · 库存 5850 颗</div>
+    </div>
+  </div>
+  </article><article data-plan="0" data-alert="0">
+    <div class="origin">
+      <div class="headline">
+        <div><h2><span>U3</span> OPA2333AIDR</h2>
+          <div class="meta">C38732 · SOP-8 · 扩展库 · 快照 2026-12-26 · 库存 16513 颗</div></div>
+        <div class="purchase"><strong>¥4.18 × 5 颗 · 换料费 ¥20.00</strong><div class="meta">原料采购 · 单板 1 颗</div></div>
+      </div>
+      <div class="context">运放 / 电流采样芯片 · 输入 5V</div>
+
+      <details><summary>查看网络依据（1）</summary><div>输入/供电引脚 V+ 连接网络 &quot;+5V&quot; (5V)</div></details>
+    </div>
+    <div class="candidate warning">
+    <div class="name"><span class="badge">待复核</span>
+
+      <h3>LMV358IDR</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C63813.html" rel="noreferrer" target="_blank">C63813 ↗</a> · 需改版</div></div>
+    <div class="quote"><strong>未计入 · 省 ¥14.44</strong><div class="meta">¥1.2924 × 5 颗 · 换料费 ¥20.00</div></div>
+    <div class="why">耐压余量偏紧：芯片上限 5.5V，当前电路 5V，注意抑制电源热插拔尖峰；需复核接口、固件或模拟性能，暂不纳入试算
+      <div class="meta">适用电压 2.7V~5.5V · 输出摆幅 轨到轨输出</div>
+      <div class="meta">TI(德州仪器) · SOIC-8 · 扩展库 · 快照 2026-12-26 · 库存 16586 颗</div>
+    </div>
+  </div><div class="candidate warning">
+    <div class="name"><span class="badge">待复核</span>
+
+      <h3>RS8552XK</h3><div class="meta"><a href="https://www.lcsc.com/product-detail/C236999.html" rel="noreferrer" target="_blank">C236999 ↗</a> · 需改版</div></div>
+    <div class="quote"><strong>未计入 · 增加 ¥7.65</strong><div class="meta">¥5.71 × 5 颗 · 换料费 ¥20.00</div></div>
+    <div class="why">耐压余量偏紧：芯片上限 5.5V，当前电路 5V，注意抑制电源热插拔尖峰；需复核接口、固件或模拟性能，暂不纳入试算
+      <div class="meta">适用电压 2.5V~5.5V · 输出摆幅 轨到轨输出</div>
+      <div class="meta">RUNIC(润石) · SOIC-8 · 扩展库 · 快照 2026-12-26 · 库存 17026 颗</div>
+    </div>
+  </div>
+  </article>
+
+  <p class="empty" id="empty" hidden>没有符合条件的物料。请清空搜索或切换筛选。</p>
+  <footer>JLC-CostPilot v1.2.0 · 2026-12-26T08:37:55.980Z · 金额单位为人民币元</footer>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const articles = Array.from(document.querySelectorAll('article'));
+const buttons = Array.from(document.querySelectorAll('[data-filter]'));
+let mode = 'all';
+function matches(node, term) {
+  return node.textContent.toLowerCase().includes(term);
+}
+function update() {
+  const term = byId('query').value.trim().toLowerCase();
+  let visible = 0;
+  for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.filter === mode));
+  for (const article of articles) {
+    const originMatches = matches(article.querySelector('.origin'), term);
+    let anyCandidate = false;
+    for (const candidate of article.querySelectorAll('.candidate')) {
+      const eligible = mode === 'blocked' ? candidate.classList.contains('danger')
+        : mode !== 'plan' || candidate.classList.contains('planned');
+      candidate.hidden = !eligible || !(originMatches || matches(candidate, term));
+      if (!candidate.hidden) anyCandidate = true;
+    }
+    const eligible = mode === 'all' || mode === 'blocked' || article.dataset[mode] === '1';
+    article.hidden = !eligible || !(anyCandidate || (originMatches && mode !== 'blocked' && mode !== 'plan'));
+    if (!article.hidden) visible++;
+  }
+  byId('count').textContent = '显示 ' + visible + ' / ' + articles.length + ' 种物料 · 顶部金额按完整批次计算';
+  byId('empty').hidden = visible > 0;
+}
+for (const button of buttons) button.onclick = () => { mode = button.dataset.filter; update(); };
+byId('toolbar').hidden = false;
+byId('print').hidden = false;
+byId('query').oninput = update;
+byId('print').onclick = () => window.print();
+update();
+</script>
 </body>
 </html>
