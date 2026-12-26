@@ -20,27 +20,53 @@ export interface FormatValidateResult {
   warningCount: number;
 }
 
+interface CliResponse {
+  code: number;
+  stdout: string;
+  stderr: string;
+  cliPath?: string;
+}
+
+function isExecutableFile(file: string): boolean {
+  try {
+    if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return false;
+    fs.accessSync(file, fs.constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 自动探测本机已安装的嘉立创 EDA 专业版 CLI 可执行文件路径 */
 export function detectLcedaProBinary(): string | undefined {
-  if (process.env.LCEDA_PRO_BIN && fs.existsSync(process.env.LCEDA_PRO_BIN)) {
-    return process.env.LCEDA_PRO_BIN;
+  const configured = process.env.LCEDA_PRO_BIN?.trim().replace(/^"(.*)"$/, '$1');
+  if (configured) {
+    const absolute = path.resolve(configured);
+    return isExecutableFile(absolute) ? absolute : undefined;
   }
 
+  const windows = process.platform === 'win32';
+  const names = windows ? ['lceda-pro.exe', 'easyeda-pro.exe'] : ['lceda-pro', 'easyeda-pro'];
+  for (const entry of (process.env.PATH || '').split(path.delimiter)) {
+    const dir = entry.trim().replace(/^"(.*)"$/, '$1');
+    if (!path.isAbsolute(dir)) continue;
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      if (isExecutableFile(candidate)) return candidate;
+    }
+  }
+
+  if (!windows) return undefined;
   const candidates = [
     'D:/jialichuang/lceda-pro/lceda-pro.exe',
     'C:/Program Files/lceda-pro/lceda-pro.exe',
     'D:/Program Files/lceda-pro/lceda-pro.exe',
-    path.join(process.env.LOCALAPPDATA || '', 'Programs/lceda-pro/lceda-pro.exe'),
     'C:/Program Files/easyeda-pro/easyeda-pro.exe',
   ];
-
-  for (const candidate of candidates) {
-    if (candidate && fs.existsSync(candidate)) {
-      return candidate;
-    }
+  if (process.env.LOCALAPPDATA) {
+    candidates.push(path.join(process.env.LOCALAPPDATA, 'Programs/lceda-pro/lceda-pro.exe'));
   }
-
-  return undefined;
+  return candidates.find(isExecutableFile);
 }
 
 /**
@@ -49,7 +75,7 @@ export function detectLcedaProBinary(): string | undefined {
 export function runLcedaCliCommand(
   args: string[],
   timeoutMs = 15000,
-): Promise<{ code: number; stdout: string; stderr: string; cliPath?: string }> {
+): Promise<CliResponse> {
   const cliPath = detectLcedaProBinary();
   if (!cliPath) {
     return Promise.resolve({
@@ -94,7 +120,7 @@ export function runLcedaCliCommand(
     child.on('close', (code) => {
       clearTimeout(timer);
       resolve({
-        code: code ?? 0,
+        code: code ?? 1,
         stdout: Buffer.concat(outChunks).toString('utf8').trim(),
         stderr: Buffer.concat(errChunks).toString('utf8').trim(),
         cliPath,
@@ -103,71 +129,73 @@ export function runLcedaCliCommand(
   });
 }
 
-/** 获取本地嘉立创 EDA 客户端确切版本号（取 `--help` 首行） */
+/** 跳过启动日志，提取 `--help` 中的客户端版本行。 */
 export async function getLcedaCliVersion(): Promise<string | undefined> {
   const res = await runLcedaCliCommand(['--help'], 8000);
-  if (!res.stdout) {
-    return undefined;
-  }
-  const firstLine = res.stdout.split(/\r?\n/)[0]?.trim();
-  return firstLine || undefined;
+  if (res.code !== 0) return undefined;
+  return res.stdout.split(/\r?\n/).map((line) => line.trim())
+    .find((line) => /^(?:JLCEDA|LCEDA|EasyEDA)\s*Pro\s+v?\d+\.\d+/i.test(line));
+}
+
+interface ValidationEnvelope {
+  ok?: boolean;
+  value?: {
+    ok?: boolean;
+    errorCount?: number;
+    warningCount?: number;
+    summary?: { error?: number; warning?: number; errors?: number; warnings?: number };
+  };
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
 /**
- * 调用嘉立创官方 `lceda-pro format validate --file <path>` 校验 .eprj3 源文件的结构、JSON Schema 与跨图元引用完整性
+ * 外层 ok 仅说明命令已执行。4.1.126 对无效输入也可返回 exit 0 和 ok:true，
+ * 真实校验状态在 value.ok 与 summary.error。无法确认时不得报告“零错误”。
  */
+export function parseOfficialValidationResult(res: CliResponse): FormatValidateResult {
+  const raw = res.stdout.trim() || res.stderr.trim();
+  const cliFound = Boolean(res.cliPath) || res.code !== 127;
+  const result: FormatValidateResult = {
+    cliFound,
+    cliPath: res.cliPath,
+    ok: false,
+    rawOutput: raw || '官方 CLI 未返回校验结果',
+    errorCount: cliFound ? 1 : 0,
+    warningCount: 0,
+  };
+  const start = raw.indexOf('{');
+  const end = raw.lastIndexOf('}');
+  if (!cliFound || start < 0 || end <= start) return result;
+
+  let envelope: ValidationEnvelope;
+  try {
+    envelope = JSON.parse(raw.slice(start, end + 1));
+  } catch {
+    return result;
+  }
+
+  const value = envelope.value;
+  const errors = value?.summary?.error ?? value?.summary?.errors ?? value?.errorCount;
+  const warnings = value?.summary?.warning ?? value?.summary?.warnings ?? value?.warningCount;
+  if (!isCount(errors) || !isCount(warnings)) return result;
+  result.warningCount = warnings;
+  // 兼容只有统计字段而不返回内部 ok 的旧版，仍要求完整、可信的计数。
+  const modern = value?.summary?.error !== undefined || value?.summary?.warning !== undefined;
+  const validated = value?.ok === true || (!modern && value?.ok === undefined);
+  const completed = res.code === 0 && envelope.ok === true && validated;
+  result.ok = completed && errors === 0;
+  result.errorCount = completed ? errors : Math.max(1, errors);
+  return result;
+}
+
+/** 调用 format validate 校验单个 .esch2 / .epcb2 文本文件。 */
 export async function validateEprj3SourceWithOfficialCli(
   filePath: string,
 ): Promise<FormatValidateResult> {
-  const normalizedPath = filePath.replace(/\\/g, '/');
+  const normalizedPath = path.resolve(filePath).replace(/\\/g, '/');
   const res = await runLcedaCliCommand(['format', 'validate', '--file', normalizedPath], 15000);
-
-  if (res.code === 127) {
-    return {
-      cliFound: false,
-      ok: false,
-      rawOutput: res.stderr,
-      errorCount: 0,
-      warningCount: 0,
-    };
-  }
-
-  const raw = res.stdout || res.stderr;
-  try {
-    // 提取输出中的 JSON 主体
-    const jsonStart = raw.indexOf('{');
-    const jsonEnd = raw.lastIndexOf('}');
-    if (jsonStart !== -1 && jsonEnd > jsonStart) {
-      const parsed = JSON.parse(raw.slice(jsonStart, jsonEnd + 1)) as {
-        ok?: boolean;
-        value?: {
-          errorCount?: number;
-          warningCount?: number;
-          summary?: { errors?: number; warnings?: number };
-        };
-      };
-      const errCount =
-        parsed.value?.errorCount ?? parsed.value?.summary?.errors ?? (parsed.ok ? 0 : 1);
-      const warnCount = parsed.value?.warningCount ?? parsed.value?.summary?.warnings ?? 0;
-      return {
-        cliFound: true,
-        cliPath: res.cliPath,
-        ok: Boolean(parsed.ok) && errCount === 0,
-        rawOutput: raw,
-        errorCount: errCount,
-        warningCount: warnCount,
-      };
-    }
-  } catch {
-    // 回退到退出码判断
-  }
-
-  return {
-    cliFound: true,
-    cliPath: res.cliPath,
-    ok: res.code === 0 && !raw.includes('"ok":false'),
-    rawOutput: raw,
-    errorCount: res.code === 0 ? 0 : 1,
-    warningCount: 0,
-  };
+  return parseOfficialValidationResult(res);
 }

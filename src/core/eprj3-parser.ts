@@ -1,15 +1,13 @@
 /**
  * 嘉立创 EDA 专业版 V3 (.eprj3) 纯文本离线工程解析器
  *
- * 严格遵循嘉立创 EDA V4.1+ 官方格式规范：
+ * 嘉立创 EDA V4.1+ 项目静态快照读取：
  * 1. 每行格式为 `outerJson||innerJson|`（LF 换行），支持单文件多 DOCHEAD 文档流与多文件工程目录；
- * 2. 完整实现最终一致性重放：同 (type, id) 取最大 ticket，`||""|` 与 `DELETE_DOC` 正确执行删除；
+ * 2. 跨文件重放 (type, id) 的 ticket 与 client，保留删除版本，支持 DELETE_DOC 撤销；
  * 3. 跨文档联动解析 `SCH_PAGE`、`SYMBOL`、`DEVICE`、`FOOTPRINT` 与 `PCB (PAD_NET)`；
  * 4. 通过符号引脚几何变换 + 导线组 (`WIRE` + `LINE` + `ATTR[key="NET"]`) + 网络标识 (`NETFLAG`) 还原引脚级网表连接。
  */
 
-import * as fs from 'fs';
-import * as path from 'path';
 import {
   enrichCrossComponentContext,
   inferSingleComponentContext,
@@ -48,6 +46,7 @@ interface ParsedV3Document {
 /** 符号库引脚模板 */
 interface SymbolPinTemplate {
   id: string;
+  partId: string;
   x: number;
   y: number;
   length: number;
@@ -100,13 +99,9 @@ export function parseV3RecordLine(rawLine: string): {
   outer: V3OuterRecord;
   inner: Record<string, unknown> | '' | null;
 } | null {
-  let line = rawLine.trim();
+  const line = rawLine.trim();
   if (!line || line.startsWith('#') || line.startsWith('//')) {
     return null;
-  }
-  // 剥离行尾结束符 `|`
-  if (line.endsWith('|')) {
-    line = line.slice(0, -1);
   }
   const sepIdx = line.indexOf('||');
   if (sepIdx === -1) {
@@ -114,7 +109,8 @@ export function parseV3RecordLine(rawLine: string): {
   }
 
   const outerStr = line.slice(0, sepIdx).trim();
-  const innerStr = line.slice(sepIdx + 2).trim();
+  // 最后一条删除记录可能省略结束符。仅从载荷剥离终止的 |，保留分隔符本身。
+  const innerStr = line.slice(sepIdx + 2).replace(/\|$/, '').trim();
 
   try {
     const outer = JSON.parse(outerStr) as V3OuterRecord;
@@ -128,80 +124,83 @@ export function parseV3RecordLine(rawLine: string): {
     if (parsedInner === '') {
       return { outer, inner: '' };
     }
-    if (parsedInner && typeof parsedInner === 'object') {
+    if (parsedInner && typeof parsedInner === 'object' && !Array.isArray(parsedInner)) {
       return { outer, inner: parsedInner as Record<string, unknown> };
     }
-    return { outer, inner: null };
+    return null; // 损坏的记录不可视为合法删除指令
   } catch {
     return null;
   }
 }
 
-/**
- * 将一段包含一个或多个 DOCHEAD 的 V3 文本流重放为最终一致性文档数组
- */
+/** 公开的单文件入口与工程目录共用同一套重放逻辑。 */
 export function parseV3StreamContent(content: string): ParsedV3Document[] {
-  const docs: ParsedV3Document[] = [];
-  let currentDoc: ParsedV3Document | null = null;
+  return replayV3Streams([content]);
+}
+
+interface DocumentReplay {
+  doc: ParsedV3Document;
+  versions: Map<string, { ticket: number; client: string }>;
+}
+
+/**
+ * 同一图页或库文档可分布在多处 DOCHEAD。按 3.0 格式说明，同票号取字典序较大的 client。
+ * https://github.com/easyeda/easyeda-format-skill/blob/main/skill_zh-cn/SKILL.md
+ * 删除也保存版本，防止离线合并时迟到的旧记录复活已删元件。
+ */
+function replayV3Streams(streams: Iterable<string>): ParsedV3Document[] {
+  const documents = new Map<string, DocumentReplay>();
   let seq = 0;
 
-  const lines = content.split(/\r?\n/);
-  for (const rawLine of lines) {
-    const rec = parseV3RecordLine(rawLine);
-    if (!rec) {
-      continue;
-    }
-    seq += 1;
-    const { outer, inner } = rec;
+  for (const content of streams) {
+    let current: DocumentReplay | undefined;
+    let client = '';
+    for (const rawLine of content.split(/\r?\n/)) {
+      const rec = parseV3RecordLine(rawLine);
+      if (!rec) continue;
+      seq += 1;
+      const { outer, inner } = rec;
 
-    if (outer.type === 'DOCHEAD' && inner && typeof inner === 'object') {
-      const docType = String(inner.docType || 'UNKNOWN');
-      const uuid = String(inner.uuid || `doc_${seq}`);
-      const client = String(inner.client || '0000000000000000');
-      currentDoc = {
-        docType,
-        uuid,
-        client,
-        deleted: false,
-        atoms: new Map<string, AliveAtomRecord>(),
-      };
-      docs.push(currentDoc);
-      continue;
-    }
+      if (outer.type === 'DOCHEAD') {
+        current = undefined;
+        if (!inner) continue;
+        const docType = String(inner.docType || 'UNKNOWN');
+        const uuid = String(inner.uuid || `doc_${seq}`);
+        client = String(inner.client || '0000000000000000');
+        const key = `${docType}::${uuid}`;
+        current = documents.get(key);
+        if (!current) {
+          current = {
+            doc: { docType, uuid, client, deleted: false, atoms: new Map() },
+            versions: new Map(),
+          };
+          documents.set(key, current);
+        }
+        continue;
+      }
+      if (!current || inner === null) continue;
 
-    if (!currentDoc) {
-      continue;
-    }
+      const isDocMarker = outer.type === 'DELETE_DOC';
+      const atomId = isDocMarker ? outer.type : String(outer.id ?? outer.type);
+      const key = `${outer.type}::${atomId}`;
+      const ticket = typeof outer.ticket === 'number' ? outer.ticket : seq;
+      const prev = current.versions.get(key);
+      if (prev && (ticket < prev.ticket || (ticket === prev.ticket && client < prev.client))) {
+        continue;
+      }
+      current.versions.set(key, { ticket, client });
 
-    if (outer.type === 'DELETE_DOC') {
-      currentDoc.deleted = true;
-      continue;
-    }
-
-    const atomId = outer.id !== undefined ? String(outer.id) : outer.type;
-    const compositeKey = `${outer.type}::${atomId}`;
-    const ticket = typeof outer.ticket === 'number' ? outer.ticket : seq;
-    const existing = currentDoc.atoms.get(compositeKey);
-
-    // 最终一致性：仅当新记录 ticket >= 既有记录 ticket 时才覆盖或删除
-    if (existing && ticket < existing.ticket) {
-      continue;
-    }
-
-    if (inner === '' || inner === null) {
-      currentDoc.atoms.delete(compositeKey);
-    } else {
-      currentDoc.atoms.set(compositeKey, {
-        type: outer.type,
-        id: atomId,
-        ticket,
-        order: seq,
-        data: inner,
-      });
+      if (isDocMarker) {
+        current.doc.deleted = inner !== '' && (inner.isDelete === true || inner.isDelete === 1);
+      } else if (inner === '') {
+        current.doc.atoms.delete(key);
+      } else {
+        current.doc.atoms.set(key, { type: outer.type, id: atomId, ticket, order: seq, data: inner });
+      }
     }
   }
 
-  return docs.filter((d) => !d.deleted);
+  return Array.from(documents.values(), ({ doc }) => doc).filter((doc) => !doc.deleted);
 }
 
 /** 尝试安全解析 `TMSchComponent.attrs` 内的 `{uuid, name, source}` JSON 字符串 */
@@ -248,7 +247,31 @@ function parseSmtTierString(raw?: string): SmtLibraryTier | undefined {
   return undefined;
 }
 
-/** 判断点 (px, py) 是否落在线段 (x1, y1)-(x2, y2) 上（允许 1.0 单位即 10mil 吸附容差） */
+/** V3 PAD_NET 把元件 ID 和焊盘号编码在外层 id 的 JSON 数组中，网络名在 padNet。 */
+function parsePadNet(atom: AliveAtomRecord) {
+  let componentId = String(atom.data.componentId ?? atom.data.parentId ?? '');
+  let padNumber = String(atom.data.padNum ?? atom.data.padNumber ?? atom.data.number ?? '');
+  if (atom.id.startsWith('[')) {
+    try {
+      const key: unknown = JSON.parse(atom.id);
+      if (Array.isArray(key) && key[0] === 'PAD_NET') {
+        componentId = String(key[1] ?? '');
+        padNumber = String(key[2] ?? '');
+      }
+    } catch {
+      // 旧版非复合 id 仍可从内层字段读取。
+    }
+  }
+  return { componentId, padNumber, netName: String(atom.data.padNet ?? atom.data.net ?? '').trim() };
+}
+
+/** 统一为 Y 轴向上的工程坐标系。未标记的旧记录与 down 使用屏幕坐标。 */
+function sheetY(data: Record<string, unknown>, key = 'y'): number {
+  const y = Number(data[key] ?? 0);
+  return data.yAxisDirection === 'up' ? y : -y;
+}
+
+/** 仅容忍坐标舍入误差，避免距导线一个小栅格的悬空引脚被当作短接。 */
 function isPointOnSegment(
   px: number,
   py: number,
@@ -256,7 +279,7 @@ function isPointOnSegment(
   y1: number,
   x2: number,
   y2: number,
-  tolerance = 1.0,
+  tolerance = 0.01,
 ): boolean {
   const minX = Math.min(x1, x2) - tolerance;
   const maxX = Math.max(x1, x2) + tolerance;
@@ -298,10 +321,10 @@ function transformSymbolPointToSheet(
 
 /** 递归收集目录下所有可能是 V3 日志流的文本文件 */
 function collectProjectFiles(targetPath: string): string[] {
+  const fs: typeof import('fs') = require('fs');
+  const path: typeof import('path') = require('path');
   const stat = fs.statSync(targetPath);
-  if (stat.isFile()) {
-    return [targetPath];
-  }
+  if (stat.isFile() && !/\.eprj3$/i.test(targetPath)) return [targetPath];
 
   const results: string[] = [];
   const walk = (dir: string): void => {
@@ -317,24 +340,33 @@ function collectProjectFiles(targetPath: string): string[] {
         const ext = path.extname(entry.name).toLowerCase();
         if (EPRJ3_TEXT_EXTENSIONS.has(ext) || ext === '') {
           // 快速嗅探文件头是否包含 DOCHEAD
+          const fd = fs.openSync(fullPath, 'r');
           try {
-            const fd = fs.openSync(fullPath, 'r');
-            const buf = Buffer.alloc(256);
-            const bytesRead = fs.readSync(fd, buf, 0, 256, 0);
-            fs.closeSync(fd);
+            const buf = Buffer.alloc(4096);
+            const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
             const headStr = buf.subarray(0, bytesRead).toString('utf8');
             if (headStr.includes('"DOCHEAD"') && headStr.includes('||')) {
               results.push(fullPath);
             }
-          } catch {
-            // 忽略无法读取的文件
+          } finally {
+            fs.closeSync(fd);
           }
         }
       }
     }
   };
 
-  walk(targetPath);
+  if (stat.isFile()) {
+    // 标准 .eprj3 是索引文件，图页位于同目录的 sch/，不能扫描其余兄弟工程。
+    // 同时允许直接以 .eprj3 为扩展名的 V3 文本流。
+    results.push(targetPath);
+    for (const subfolder of ['sch', 'pcb']) {
+      const dir = path.join(path.dirname(targetPath), subfolder);
+      if (fs.existsSync(dir) && fs.lstatSync(dir).isDirectory()) walk(dir);
+    }
+  } else {
+    walk(targetPath);
+  }
   return results.sort();
 }
 
@@ -342,25 +374,35 @@ function collectProjectFiles(targetPath: string): string[] {
  * 解析完整的 .eprj3 工程目录（或单个 .esch2 文件），输出所有有效 BOM 器件及引脚电路上下文
  */
 export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
+  const fs: typeof import('fs') = require('fs');
+  const path: typeof import('path') = require('path');
   if (!fs.existsSync(projectPath)) {
     throw new Error(`工程路径不存在: ${projectPath}`);
   }
 
   const files = collectProjectFiles(projectPath);
-  const allDocs: ParsedV3Document[] = [];
-
-  for (const file of files) {
-    const content = fs.readFileSync(file, 'utf8');
-    const parsedDocs = parseV3StreamContent(content);
-    allDocs.push(...parsedDocs);
+  function* fileStreams() {
+    for (const file of files) yield fs.readFileSync(file, 'utf8');
   }
+  return buildProject(replayV3Streams(fileStreams()), path.resolve(projectPath), files);
+}
 
+/** 浏览器本地导入入口，只使用调用方传入的文本和文件名，不读取磁盘或请求网络。 */
+export function parseEprj3Text(content: string, name: string): ParsedEprj3Project {
+  return buildProject(parseV3StreamContent(content), name, [name]);
+}
+
+function buildProject(
+  allDocs: ParsedV3Document[],
+  projectPath: string,
+  files: string[],
+): ParsedEprj3Project {
   // 1. 建立 SYMBOL / DEVICE / FOOTPRINT 跨文档索引（同 uuid 后出现的增量合并）
   const symbolMap = new Map<string, ParsedSymbolDoc>();
   const deviceMap = new Map<string, ParsedDeviceDoc>();
   const footprintTitleMap = new Map<string, string>();
-  // PCB 侧 PAD_NET 兜底映射：key = `${designator}::${padNum}` -> netName
-  const pcbPadNetMap = new Map<string, string>();
+  // 不同 PCB 的同位号同焊盘若网络冲突，保留 null，避免最后读取的板子覆盖其他板子。
+  const pcbPadNetMap = new Map<string, Map<string, string | null>>();
 
   for (const doc of allDocs) {
     if (doc.docType === 'FOOTPRINT') {
@@ -405,8 +447,9 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
           const pinAttrs = attrsByParent.get(atom.id) || {};
           pins.push({
             id: atom.id,
+            partId: String(atom.data.partId ?? ''),
             x: Number(atom.data.x || 0),
-            y: Number(atom.data.y || 0),
+            y: sheetY(atom.data),
             length: Number(atom.data.length || 0),
             rotation: Number(atom.data.rotation || 0),
             pinName: pinAttrs['Pin Name'] || pinAttrs['Name'] || '',
@@ -431,12 +474,13 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
       }
       for (const atom of doc.atoms.values()) {
         if (atom.type === 'PAD_NET') {
-          const pId = String(atom.data.parentId || '');
-          const des = compIdToDesignator.get(pId);
-          const padNum = String(atom.data.padNumber ?? atom.data.number ?? '');
-          const net = String(atom.data.net ?? '');
-          if (des && padNum && net) {
-            pcbPadNetMap.set(`${des}::${padNum}`, net);
+          const { componentId, padNumber, netName } = parsePadNet(atom);
+          const des = compIdToDesignator.get(componentId)?.trim();
+          if (des && padNumber && netName) {
+            const pads = pcbPadNetMap.get(des) ?? new Map<string, string | null>();
+            const prev = pads.get(padNumber);
+            pads.set(padNumber, prev === undefined || prev === netName ? netName : null);
+            pcbPadNetMap.set(des, pads);
           }
         }
       }
@@ -445,6 +489,7 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
 
   // 2. 遍历所有 SCH_PAGE 原理图页，提取导线网络与实体元器件
   const extractedComponents: SchematicComponentInstance[] = [];
+  let wireSerial = 0;
 
   for (const doc of allDocs) {
     if (doc.docType !== 'SCH_PAGE') {
@@ -471,7 +516,7 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
 
     // 2.2 组装所有 WIRE 导线组及其几何线段 LINE
     interface WireSegmentGroup {
-      wireId: string;
+      localName: string;
       netName: string;
       segments: Array<{ startX: number; startY: number; endX: number; endY: number }>;
     }
@@ -480,8 +525,8 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
       if (atom.type === 'WIRE') {
         const wAttrs = attrsByParent.get(atom.id) || {};
         wireGroups.set(atom.id, {
-          wireId: atom.id,
-          netName: wAttrs['NET'] || '',
+          localName: `@未命名导线#${++wireSerial}`,
+          netName: (wAttrs['NET'] || '').trim(),
           segments: [],
         });
       }
@@ -493,9 +538,9 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
         if (group) {
           group.segments.push({
             startX: Number(atom.data.startX || 0),
-            startY: Number(atom.data.startY || 0),
+            startY: sheetY(atom.data, 'startY'),
             endX: Number(atom.data.endX || 0),
-            endY: Number(atom.data.endY || 0),
+            endY: sheetY(atom.data, 'endY'),
           });
         }
       }
@@ -528,7 +573,7 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
       }
 
       const cx = Number(atom.data.x || 0);
-      const cy = Number(atom.data.y || 0);
+      const cy = sheetY(atom.data);
       const rot = Number(atom.data.rotation || 0);
       const mir = Boolean(atom.data.isMirror);
 
@@ -566,21 +611,36 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
       }
     }
 
-    // 给定画布上的一个测试点列表，查找连接的导线网络名
-    const findConnectedNetName = (pts: Array<{ x: number; y: number }>): string => {
+    // 只在同一个 WIRE 内共享匿名连接。先看实际引脚位置，避免较早写入的邻近线抢占它。
+    const findConnectedNetName = (
+      pts: Array<{ x: number; y: number }>,
+      pcbNet: string | null | undefined,
+    ): string => {
+      const endpoints = new Set<string>();
+      const crossings = new Set<string>();
+      const fallback = new Set<string>();
+      const [pin, ...ends] = pts;
       for (const wg of wireGroups.values()) {
-        if (!wg.netName) {
-          continue;
-        }
+        const net = wg.netName || pcbNet || wg.localName;
         for (const seg of wg.segments) {
-          for (const pt of pts) {
-            if (isPointOnSegment(pt.x, pt.y, seg.startX, seg.startY, seg.endX, seg.endY)) {
-              return wg.netName;
-            }
+          if (
+            (pin.x === seg.startX && pin.y === seg.startY) ||
+            (pin.x === seg.endX && pin.y === seg.endY)
+          ) {
+            endpoints.add(net);
+          } else if (isPointOnSegment(pin.x, pin.y, seg.startX, seg.startY, seg.endX, seg.endY)) {
+            crossings.add(net);
+          } else if (!endpoints.size && !crossings.size && ends.some(({ x, y }) =>
+            (x === seg.startX && y === seg.startY) || (x === seg.endX && y === seg.endY),
+          )) {
+            fallback.add(net);
           }
         }
       }
-      return '';
+      const direct = endpoints.size ? endpoints : crossings;
+      if (direct.size === 1) return [...direct][0];
+      if (pcbNet) return pcbNet;
+      return !direct.size && fallback.size === 1 ? [...fallback][0] : '';
     };
 
     // 2.4 提取所有真实的电路 BOM 元器件
@@ -594,7 +654,7 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
       if (cAttrs['Title Block'] !== undefined || cAttrs['Border'] !== undefined) {
         continue;
       }
-      if ((cAttrs['Add into BOM'] || '').toLowerCase() === 'no') {
+      if (/^(?:no|false|0|否)$/i.test((cAttrs['Add into BOM'] || '').trim())) {
         continue;
       }
 
@@ -670,13 +730,15 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
 
       // 2.5 还原该器件的引脚网络连接
       const cx = Number(atom.data.x || 0);
-      const cy = Number(atom.data.y || 0);
+      const cy = sheetY(atom.data);
       const rot = Number(atom.data.rotation || 0);
       const mir = Boolean(atom.data.isMirror);
 
       const pinConnections: PinNetConnection[] = [];
+      const pcbPads = pcbPadNetMap.get(designator);
       if (symDoc && symDoc.pins.length > 0) {
         for (const p of symDoc.pins) {
+          if (atom.data.partId && p.partId && p.partId !== atom.data.partId) continue;
           // 兼顾 PIN (x, y) 为外侧接线端或内侧根部两种旋转约定（文件 rotation 与模型相差 +180）
           const radA = (p.rotation * Math.PI) / 180;
           const radB = ((p.rotation + 180) * Math.PI) / 180;
@@ -700,10 +762,7 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
             ),
           ];
 
-          let connectedNet = findConnectedNetName(candidateTips);
-          if (!connectedNet) {
-            connectedNet = pcbPadNetMap.get(`${designator}::${p.pinNumber}`) || '';
-          }
+          const connectedNet = findConnectedNetName(candidateTips, pcbPads?.get(p.pinNumber));
 
           if (connectedNet) {
             pinConnections.push({
@@ -716,17 +775,9 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
       }
 
       // 补充：若存在 PCB PAD_NET 但没有内置局部 SYMBOL 文档（如纯外部云库引用），从 PAD_NET 补齐
-      if (pinConnections.length === 0 && pcbPadNetMap.size > 0) {
-        const prefix = `${designator}::`;
-        for (const [k, net] of pcbPadNetMap.entries()) {
-          if (k.startsWith(prefix)) {
-            const padNum = k.slice(prefix.length);
-            pinConnections.push({
-              pinNumber: padNum,
-              pinName: padNum,
-              netName: net,
-            });
-          }
+      if (!symDoc?.pins.length && pcbPads) {
+        for (const [padNum, net] of pcbPads) {
+          if (net) pinConnections.push({ pinNumber: padNum, pinName: padNum, netName: net });
         }
       }
 
@@ -751,11 +802,11 @@ export function parseEprj3Project(projectPath: string): ParsedEprj3Project {
   // 3. 跨器件全图信号电平追踪（例如 3.3V STM32 GPIO -> 功率 MOS 栅极）
   enrichCrossComponentContext(extractedComponents);
 
-  const baseName = path.basename(path.resolve(projectPath)).replace(/\.eprj3$/i, '');
+  const baseName = projectPath.replace(/^.*[\\/]/, '').replace(/\.(?:eprj3|esch2)$/i, '');
 
   return {
     projectName: baseName,
-    projectPath: path.resolve(projectPath),
+    projectPath,
     scannedFiles: files,
     documentCount: allDocs.length,
     components: extractedComponents,
