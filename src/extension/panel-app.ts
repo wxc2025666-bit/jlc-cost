@@ -108,15 +108,15 @@ function calculate() {
   const percent = s.originalTotalCostRmb ? 100 - s.savingPercentage : 0;
   const sourceCount = report.items.filter(i => i.matchedSourceProfile?.isLiveFromLcsc).length;
   el('summary').innerHTML = `<div class="summary">
-    <div class="metric"><div class="micro">当前采购估算</div><b>${money(s.originalTotalCostRmb)}</b>
+    <div class="metric"><div class="micro">当前采购估算</div><b>${money(s.pricedLines ? s.originalTotalCostRmb : undefined)}</b>
       <small>${s.pricedLines} / ${s.uniqueBomLines} 行计价 · ${boards} 片</small></div>
-    <div class="metric"><div class="micro">方案估算</div><b>${money(s.optimizedTotalCostRmb)}</b>
+    <div class="metric"><div class="micro">方案估算</div><b>${money(s.pricedLines ? s.optimizedTotalCostRmb : undefined)}</b>
       <div class="bar"><i style="width:${percent}%"></i></div></div>
     <div class="metric"><div class="micro">预计可省 · ${s.plannedLines} 项</div>
-      <div class="saving"><b>${money(s.estimatedTotalSavingRmb)}</b> <span class="percent">${s.savingPercentage}%</span></div>
-      <small class="hide-small">其中换料费减少 ${money(s.originalFeeRmb - s.optimizedFeeRmb)}</small></div></div>
+      <div class="saving"><b>${s.pricedLines ? money(s.estimatedTotalSavingRmb) : '待核算'}</b> ${s.pricedLines ? '<span class="percent">' + s.savingPercentage + '%</span>' : ''}</div>
+      <small class="hide-small">${s.pricedLines ? '其中换料费减少 ' + money(s.originalFeeRmb - s.optimizedFeeRmb) : '缺少有效报价'}</small></div></div>
     <div class="caption">${sourceCount ? '商城查询 ' + sourceCount + ' 行 · 其余使用本地资料' : '本地快照 2026-12-26'}　/　${report.pinOnly ? '仅同引脚' : '允许改版'}　/　${report.includeSmtChangeoverFee ? '含换料费' : '仅物料'}　/　${s.originalAlerts} 项原件预警</div>
-    ${notices.map(n => `<div class="notice">${escape(n)}</div>`).join('')}`;
+    ${report.notices.map(n => `<div class="notice">${escape(n)}</div>`).join('')}`;
   const filters = [
     ['all','全部 ' + s.uniqueBomLines],['plan','已计入 ' + s.plannedLines],
     ['danger','拦截 ' + s.blockedCandidates],['unmapped','未匹配 ' + s.unmappedLines],
@@ -142,6 +142,9 @@ function renderList() {
   const skip = report.unmappedItems.filter(i => hit(i.designators.join(' ') + ' ' + i.partName));
   const showSkip = (filter === 'unmapped' || filter === 'all') && skip.length;
   const expanded = rows.find(i => idFor(i) === focused) ?? rows[0];
+  const simTarget = simulationText() ? report.items.find(i => idFor(i) === focused) : expanded;
+  if (simTarget) focused = idFor(simTarget);
+  el('sim').querySelector('summary')!.textContent = '模拟电压与供电' + (simTarget ? ' · ' + simTarget.designators.join(', ') : '');
   const parts = rows.map(i => {
     const p = i.sourceInstance;
     const plan = i.alternatives.find(a => a.includedInPlan);
@@ -294,7 +297,12 @@ function bind() {
             row.scrollIntoView({block:'center',behavior:'smooth'});
           }
         } else if (b.dataset.sim !== undefined) {
-          focused = idFor(report.items[Number(b.dataset.sim)]);
+          const next = idFor(report.items[Number(b.dataset.sim)]);
+          if (next !== focused) {
+            resetSimulation();
+            focused = next;
+            calculate();
+          }
           const sim = el('sim') as HTMLDetailsElement;
           sim.open = true;
           sim.scrollIntoView({block:'center'}); input('vin').focus();
