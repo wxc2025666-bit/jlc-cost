@@ -1,0 +1,38 @@
+name: Build and verify
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - run: npm run verify
+      - name: Replay model benchmark offline
+        run: node dist/src/cli/index.js bench-models --response docs/model-codex.json
+      - name: Replay project review offline
+        run: node dist/src/cli/index.js review examples/case2-24v-industrial-buck.eprj3 --response docs/case2-codex.json
+      - name: Check that bundled panel matches source
+        run: git diff --exit-code -- release/panel-preview.html
+      - name: Compare extension contents independently of ZIP compression
+        shell: python
+        run: |
+          import io, subprocess, zipfile
+          package = 'release/jlc-cost-pilot-v1.2.0.eext'
+          original = subprocess.check_output(['git', 'show', 'HEAD:' + package])
+          with zipfile.ZipFile(io.BytesIO(original)) as a, zipfile.ZipFile(package) as b:
+              assert a.namelist() == b.namelist()
+              for name in a.namelist():
+                  assert a.read(name) == b.read(name), name
