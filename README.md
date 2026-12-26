@@ -4,7 +4,7 @@
 
 [下载独立面板](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/panel-preview.html) · [下载 EDA 插件](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/jlc-cost-pilot-v1.2.0.eext) · [82 秒演示视频](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/docs/demo.webm) · [实测记录](docs/validation.md) · [AI 提案示例](docs/ai-review.md)
 
-`#嘉立创EDA AI生态热身赛`　｜　[MIT](LICENSE)　｜　默认离线，无需 API Key
+[![Windows 与 Linux 自动验收](https://github.com/wxc2025666-bit/jlc-cost/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/wxc2025666-bit/jlc-cost/actions/workflows/check.yml)　[MIT](LICENSE)　｜　默认离线，无需 API Key　｜　`#嘉立创EDA AI生态热身赛`
 
 ![24V 降压板。虚线标出当前输入电压，点击条形可定位候选及拦截依据。](docs/panel.png)
 
