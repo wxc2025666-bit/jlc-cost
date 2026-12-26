@@ -1,0 +1,11 @@
+{
+  "scenarioId": "bom-v1-f256761dc4497ae7",
+  "picks": [
+    {
+      "designators": ["U1"],
+      "sourceId": "C116713",
+      "candidateId": "C509397",
+      "reason": "候选输入覆盖 24V，输出电流上限 3.5A。改为同步降压后需重新设计反馈网络、焊盘和散热。"
+    }
+  ]
+}

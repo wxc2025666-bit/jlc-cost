@@ -1,0 +1,11 @@
+{
+  "scenarioId": "bom-v1-f256761dc4497ae7",
+  "picks": [
+    {
+      "designators": ["U1"],
+      "sourceId": "C116713",
+      "candidateId": "C78988",
+      "reason": "故意构造的错误提案。只按价格选型，忽略输入电压上限。"
+    }
+  ]
+}

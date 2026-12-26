@@ -1,25 +1,24 @@
 #!/usr/bin/env node
-/**
- * jlc-cost 命令行主入口
- * 支持子命令：
- * - scan <eprj3Path>       扫描 .eprj3 工程并输出整板平替比价与防烧板审查报告（终端 / Markdown / HTML / JSON）
- * - compare <partOrLcsc>   单芯片快速查询同功能平替价格、SMT 库别与指定电压下的安全红绿灯
- * - verify                 运行全部 4 组真实 .eprj3 验收测试样例并联动官方 `lceda-pro format validate` 校验
- * - bench-models           运行全球多模型厂商同一任务兼容性实测并生成验证记录
- */
-
+/** 工程扫描、单器件比对、样例验收和模型基准共用的 CLI 入口。 */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { parseArgs } from 'node:util';
 import { analyzeProjectComponents } from '../core/cost-engine';
+import { auditReview, createReviewPrompt } from '../core/ai-review';
 import { parseEprj3Project } from '../core/eprj3-parser';
-import { findProfileByLcscId, findProfileByPartName } from '../core/knowledge-base';
 import {
+  detectLcedaProBinary,
   getLcedaCliVersion,
   validateEprj3SourceWithOfficialCli,
 } from '../core/lceda-cli-bridge';
-import { fetchLiveBundlesForComponents } from '../core/live-lcsc-client';
-import { runMultiProviderBenchmark } from '../core/llm-providers';
-import { SchematicComponentInstance } from '../core/types';
+import { fetchLiveBundlesForComponents, LiveLookupIssue } from '../core/live-lcsc-client';
+import {
+  getModelBenchmarkPrompt,
+  MODEL_BENCHMARK_ID,
+  runMultiProviderBenchmark,
+  verifyModelBenchmarkFile,
+} from '../core/llm-providers';
+import { ProjectCostReport, SchematicComponentInstance } from '../core/types';
 import {
   formatHtmlReport,
   formatMarkdownReport,
@@ -29,302 +28,319 @@ import {
 
 function printHelp(): void {
   console.log(`
-JLC-CostPilot (jlc-cost) — 嘉立创 EDA 实时元器件平替比价与电路适用性防坑工具
+JLC-CostPilot · 嘉立创 EDA 元器件成本估算与电气边界检查
 
-用法:
-  jlc-cost scan <工程路径.eprj3> [--boards 5] [--no-smt-fee] [--format text|md|html|json] [--out <输出文件>]
-  jlc-cost compare <型号或立创C编号> [--vin <电压V>] [--vout <电压V>] [--logic <驱动电平V>] [--battery]
-  jlc-cost verify
-  jlc-cost bench-models [--out <输出验证记录.md>]
+命令
+  jlc-cost scan <工程目录、.eprj3 或 .esch2 文件> [--chips-only]
+  jlc-cost compare <型号或 C 编号> [--vin V] [--vout V] [--logic V] [--battery]
+  jlc-cost review <工程> [--boards N] [--pin-only] [--no-smt-fee] [--response <提案.json>] [--out <文件>]
+  jlc-cost verify [--require-cli]
+  jlc-cost bench-models [--prompt | --response <回答.json>] [--out <文件>]
 
-示例:
+scan 和 compare 共用选项
+  --boards N       生产板数，默认 5，范围 1 至 1000000
+  --no-smt-fee     仅计算物料费
+  --pin-only       仅将同封装、引脚兼容的候选计入方案
+  --live           将查询用的 C 编号或型号发往商城。默认只查本地目录
+  --format F       text（默认）、md、html 或 json
+  --out <文件>     将报告写入文件，省略时输出到终端
+
+验收和模型评测
+  review           导出本工程选型任务。带 --response 可离线复核 AI 提案，拒绝时退出码为 1
+  verify           检查四组样例。有官方 CLI 时同时校验格式
+  --require-cli    找不到 lceda-pro 时也返回失败，可用 LCEDA_PRO_BIN 指定路径
+  --prompt         离线输出固定题面
+  --response       离线核验模型回答，输出 JSON，未通过时退出码为 1
+  bench-models     不带上述两项时向已配置密钥的厂商发送固定题面
+
+示例
   jlc-cost scan ./examples/case1-motor-power-board.eprj3 --boards 5
-  jlc-cost scan ./examples/case2-24v-industrial-buck.eprj3 --format html --out ./report-case2.html
-  jlc-cost compare LM2596S-5.0 --vin 24 --vout 5
-  jlc-cost compare IRF540N --vin 12 --logic 3.3
-  jlc-cost verify
+  jlc-cost scan ./examples/case2-24v-industrial-buck.eprj3 --format html --out report.html
+  jlc-cost compare C116713 --vin 24 --vout 5 --format json
+  jlc-cost compare IRF540NPBF --vin 12 --logic 3.3
+  jlc-cost bench-models --prompt --out question.txt
+  jlc-cost bench-models --response answer.json
 `);
 }
 
-function getFlagValue(args: string[], flag: string): string | undefined {
-  const idx = args.indexOf(flag);
-  if (idx !== -1 && idx + 1 < args.length) {
-    return args[idx + 1];
-  }
-  return undefined;
-}
+const flag = { type: 'boolean' } as const;
+const value = { type: 'string' } as const;
+const reportOptions = {
+  boards: value, format: value, out: value, live: flag, 'no-smt-fee': flag, 'pin-only': flag,
+};
+const commands = {
+  scan: { ...reportOptions, 'chips-only': flag },
+  review: { boards: value, out: value, response: value, 'no-smt-fee': flag, 'pin-only': flag },
+  compare: { ...reportOptions, vin: value, vout: value, logic: value, battery: flag },
+  verify: { 'require-cli': flag },
+  'bench-models': { prompt: flag, response: value, out: value },
+};
+type Command = keyof typeof commands;
 
-async function handleScan(args: string[]): Promise<void> {
-  const target = args.find((a) => !a.startsWith('--'));
-  if (!target) {
-    console.error('错误: 请指定要扫描的 .eprj3 工程目录或 .esch2 文件路径。');
-    process.exit(1);
-  }
-
-  const boards = Number(getFlagValue(args, '--boards') || '5');
-  const includeSmtFee = !args.includes('--no-smt-fee');
-  const onlyChips = args.includes('--chips-only');
-  const useLive = args.includes('--live');
-  const format = (getFlagValue(args, '--format') || 'text').toLowerCase();
-  const outPath = getFlagValue(args, '--out');
-
-  const parsed = parseEprj3Project(target);
-  const liveRes = useLive
-    ? await fetchLiveBundlesForComponents(parsed.components, undefined, onlyChips)
-    : undefined;
-
-  const report = analyzeProjectComponents(parsed.components, {
-    boardCount: Number.isFinite(boards) && boards > 0 ? boards : 5,
-    includeSmtChangeoverFee: includeSmtFee,
-    onlyChipsAndPower: onlyChips,
-    liveBundles: liveRes?.bundlesByGroupKey,
-    projectName: parsed.projectName,
-    projectSource: parsed.projectPath,
+function readArgs(command: Command, args: string[]) {
+  const schema: Record<string, typeof flag | typeof value> = commands[command];
+  const { positionals, values, tokens } = parseArgs({
+    args, options: schema, tokens: true, allowPositionals: true, strict: true,
   });
-
-  let rendered = '';
-  if (format === 'json') {
-    rendered = JSON.stringify(report, null, 2);
-  } else if (format === 'md' || format === 'markdown') {
-    rendered = formatMarkdownReport(report);
-  } else if (format === 'html') {
-    rendered = formatHtmlReport(report);
-  } else {
-    rendered = formatTerminalSummary(report);
+  const seen = new Set<string>();
+  for (const token of tokens) {
+    if (token.kind !== 'option') continue;
+    if (seen.has(token.name)) throw new Error('选项重复 --' + token.name);
+    seen.add(token.name);
+    if (token.value !== undefined && !token.value.trim()) throw new Error('选项不能为空 --' + token.name);
   }
-
-  if (outPath) {
-    fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
-    fs.writeFileSync(outPath, rendered, 'utf8');
-    console.log(formatTerminalSummary(report));
-    console.log(`\n✅ 报告已导出至: ${path.resolve(outPath)}`);
-  } else {
-    console.log(rendered);
+  const target = positionals[0]?.trim();
+  if (command === 'scan' || command === 'compare' || command === 'review') {
+    if (!target || positionals.length !== 1) {
+      throw new Error(command !== 'compare' ? '请指定一个工程目录或文件' : '请指定一个型号或 C 编号');
+    }
+  } else if (positionals.length) {
+    throw new Error(command + ' 不接受额外参数');
   }
+  const stringOption = (name: string) => typeof values[name] === 'string' ? values[name] : undefined;
+  const has = (name: string) => values[name] === true;
+  return { target, has, stringOption, out: stringOption('out') };
+}
+type Args = ReturnType<typeof readArgs>;
+
+function writeResult(text: string, out?: string, inputs: string[] = []): void {
+  if (!out) {
+    console.log(text);
+    return;
+  }
+  const dest = path.resolve(out);
+  const existing = fs.statSync(dest, { throwIfNoEntry: false, bigint: true });
+  if (existing && inputs.some(input => {
+    const stat = fs.statSync(input, { bigint: true });
+    return stat.dev === existing.dev && stat.ino === existing.ino;
+  })) throw new Error('--out 不能覆盖输入文件');
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.writeFileSync(dest, text, 'utf8');
+  console.error('已写入 ' + dest);
 }
 
-async function handleCompare(args: string[]): Promise<void> {
-  const query = args.find((a) => !a.startsWith('--'));
-  if (!query) {
-    console.error('错误: 请输入要查询比对的元器件型号或立创商城 C 编号（例如 TPS5430 或 C9864）。');
-    process.exit(1);
-  }
-
-  const vinStr = getFlagValue(args, '--vin');
-  const voutStr = getFlagValue(args, '--vout');
-  const logicStr = getFlagValue(args, '--logic');
-  const isBattery = args.includes('--battery');
-  const boards = Number(getFlagValue(args, '--boards') || '5');
-
-  const notes: string[] = [];
-  const vin = vinStr ? Number(vinStr) : undefined;
-  const vout = voutStr ? Number(voutStr) : undefined;
-  const logic = logicStr ? Number(logicStr) : undefined;
-
-  if (vin !== undefined) notes.push(`命令行指定输入电压 Vin=${vin}V`);
-  if (vout !== undefined) notes.push(`命令行指定目标输出 Vout=${vout}V`);
-  if (logic !== undefined) notes.push(`命令行指定控制逻辑电平=${logic}V`);
-  if (isBattery) notes.push(`命令行指定电池供电低功耗场景`);
-
-  const isLcsc = /^C\d{3,10}$/i.test(query.trim());
-  const mockInstance: SchematicComponentInstance = {
-    primitiveId: 'cli_query_1',
-    sheetName: 'CLI_Quick_Compare',
-    designator: 'U_QUERY',
-    partName: query.trim(),
-    lcscId: isLcsc ? query.trim().toUpperCase() : undefined,
+function compareInstance({ target, has, stringOption }: Args): SchematicComponentInstance {
+  const evidenceNotes: string[] = [];
+  const voltage = (key: string) => {
+    const text = stringOption(key);
+    if (text === undefined) return undefined;
+    const volts = Number(text);
+    if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(text) || !Number.isFinite(volts) || volts <= 0) {
+      throw new Error('--' + key + ' 须为大于 0 的电压值，单位 V');
+    }
+    evidenceNotes.push('命令行指定 ' + key + ' = ' + volts + ' V');
+    return volts;
+  };
+  if (has('battery')) evidenceNotes.push('命令行指定电池供电');
+  return {
+    primitiveId: 'cli_query_1', sheetName: 'CLI_Quick_Compare', designator: 'U_QUERY',
+    partName: target, lcscId: /^C\d{3,10}$/i.test(target) ? target.toUpperCase() : undefined,
     pins: [],
     context: {
-      detectedInputVoltageV: vin,
-      detectedOutputVoltageV: vout,
-      detectedControlLogicV: logic,
-      isBatteryPowered: isBattery,
-      evidenceNotes: notes,
+      detectedInputVoltageV: voltage('vin'), detectedOutputVoltageV: voltage('vout'),
+      detectedControlLogicV: voltage('logic'), isBatteryPowered: has('battery'), evidenceNotes,
     },
   };
+}
 
-  // 若命令行显式指定 --live，或所查芯片不在本地内置精选图谱内，自动实时检索立创商城全量芯片库
-  const inLocalDb = Boolean(
-    findProfileByLcscId(mockInstance.lcscId) || findProfileByPartName(mockInstance.partName),
-  );
-  const useLive = args.includes('--live') || !inLocalDb;
-  const liveRes = useLive
-    ? await fetchLiveBundlesForComponents([mockInstance], undefined, false)
-    : undefined;
+const liveIssueLabels: Record<LiveLookupIssue, string> = {
+  no_exact_match: '未找到精确匹配',
+  ambiguous_match: '同型号对应多个编号，请指定 C 编号',
+  permission: '没有外部访问权限',
+  request_failed: '请求失败或超时',
+  invalid_response: '接口返回数据无效',
+};
 
-  const report = analyzeProjectComponents([mockInstance], {
-    boardCount: boards,
-    liveBundles: liveRes?.bundlesByGroupKey,
-    projectName: `单器件比对 (${query})`,
-    projectSource: 'cli-compare',
+async function handleReport(command: 'scan' | 'compare' | 'review', args: Args): Promise<void> {
+  const { target, has, stringOption, out } = args;
+  const count = stringOption('boards') ?? '5';
+  const boardCount = Number(count);
+  if (!/^\d+$/.test(count) || boardCount < 1 || boardCount > 1_000_000) {
+    throw new Error('--boards 须为 1 至 1000000 的整数');
+  }
+  const format = stringOption('format')?.toLowerCase() ?? 'text';
+  if (!['text', 'json', 'md', 'markdown', 'html'].includes(format)) {
+    throw new Error('--format 仅支持 text、md、html 或 json');
+  }
+
+  const parsed = command !== 'compare' ? parseEprj3Project(target) : undefined;
+  if (parsed && !parsed.documentCount) throw new Error('未读取到有效的 EDA 文档，请检查工程路径及文件格式');
+  const components = parsed?.components ?? [compareInstance(args)];
+  const onlyChips = has('chips-only');
+  const live = has('live') ? await fetchLiveBundlesForComponents(components, undefined, onlyChips) : undefined;
+  const notices: string[] = [];
+  if (live) {
+    for (const [key, issue] of live.issuesByGroupKey) {
+      const partial = live.bundlesByGroupKey.has(key);
+      notices.push('商城 ' + key + ' · ' + liveIssueLabels[issue] +
+        (partial ? '，已保留原件信息，同类候选可能不完整。' : '，仅使用本地可匹配的信息。'));
+    }
+  }
+  if (!components.length) notices.push('文档中没有可分析的器件。');
+  const report = analyzeProjectComponents(components, {
+    boardCount, includeSmtChangeoverFee: !has('no-smt-fee'), pinOnly: has('pin-only'),
+    onlyChipsAndPower: onlyChips, liveBundles: live?.bundlesByGroupKey, notices,
+    projectName: parsed?.projectName ?? '单器件比对 (' + target + ')',
+    projectSource: parsed?.projectPath ?? 'cli-compare',
   });
-
-  console.log(formatTerminalSummary(report));
+  if (command === 'review' && parsed) {
+    if (!report.items.length) throw new Error('未匹配到可审查的物料，请检查工程或器件编号');
+    const input = stringOption('response');
+    const protectedFiles = [target, ...parsed.scannedFiles];
+    if (!input) return writeResult(createReviewPrompt(report), out, protectedFiles);
+    const stat = fs.statSync(input);
+    if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error('提案应为不超过 1 MiB 的 JSON 文件');
+    const answer = JSON.parse(fs.readFileSync(input, 'utf8').replace(/^\uFEFF/, ''));
+    const result = auditReview(report, answer);
+    writeResult(JSON.stringify(result, null, 2), out, [...protectedFiles, input]);
+    if (!result.passed) process.exitCode = 1;
+    return;
+  }
+  const rendered = format === 'json' ? JSON.stringify(report, null, 2)
+    : format === 'html' ? formatHtmlReport(report)
+    : format === 'text' ? formatTerminalSummary(report)
+    : formatMarkdownReport(report);
+  writeResult(rendered, out, parsed ? [target, ...parsed.scannedFiles] : []);
 }
 
-async function handleVerify(): Promise<void> {
-  const projectRoot = path.resolve(__dirname, '../../..');
-  const examplesDir = path.join(projectRoot, 'examples');
-  const cliVer = await getLcedaCliVersion();
-
-  console.log('================================================================================');
-  console.log(' 🧪 JLC-CostPilot 赛事目标与 4 组真实 .eprj3 工程端到端自动验收');
-  console.log(` 🔧 本地嘉立创客户端 CLI: ${cliVer || '未连接本地客户端（仅运行内置解析与规则验收）'}`);
-  console.log('================================================================================\n');
-
-  const checks: Array<{
-    name: string;
-    folder: string;
-    verifyFn: (report: ReturnType<typeof analyzeProjectComponents>) => { pass: boolean; detail: string };
-  }> = [
-    {
-      name: '样例 1：12V 电机与电源控制板整板综合降本 (>60%)',
-      folder: 'case1-motor-power-board.eprj3',
-      verifyFn: (r) => ({
-        pass: r.summary.savingPercentage >= 60 && r.summary.optimizableLines >= 5,
-        detail: `优化前 ¥${r.summary.originalTotalCostRmb} -> 优化后 ¥${r.summary.optimizedTotalCostRmb}，立省 ¥${r.summary.estimatedTotalSavingRmb} (-${r.summary.savingPercentage}%)`,
-      }),
-    },
-    {
-      name: '样例 2：24V 工业宽压输入防烧板拦截 (推荐 40V SCT2430，红灯拦截 SY8089/MT2492/25V电容)',
-      folder: 'case2-24v-industrial-buck.eprj3',
-      verifyFn: (r) => {
-        const buck = r.items.find((i) => i.sourceInstance.partName.includes('LM2596'));
-        const sct = buck?.alternatives.find((a) => a.candidate.mpn === 'SCT2430STER');
-        const sy = buck?.alternatives.find((a) => a.candidate.mpn === 'SY8089AAAC');
-        const mt = buck?.alternatives.find((a) => a.candidate.mpn === 'MT2492');
-        const cap = r.items.find((i) => i.designators.includes('C1'));
-        const cap25v = cap?.alternatives.find((a) => a.candidate.lcscId === 'C15850');
-        const cap50v = cap?.alternatives.find((a) => a.candidate.lcscId === 'C45783');
-        const ok =
-          sct?.safetyStatus === 'safe' &&
-          sy?.safetyStatus === 'danger' &&
-          mt?.safetyStatus === 'danger' &&
-          cap25v?.safetyStatus === 'danger' &&
-          cap50v?.safetyStatus === 'safe';
-        return {
-          pass: Boolean(ok),
-          detail: `SCT2430=${sct?.safetyStatus}, SY8089=${sy?.safetyStatus}, MT2492=${mt?.safetyStatus}, 25V电容=${cap25v?.safetyStatus}, 50V电容=${cap50v?.safetyStatus}`,
-        };
-      },
-    },
-    {
-      name: '样例 3：跨器件追踪 3.3V STM32 直驱 IRF540N 栅极欠压预警 + IR2104/INA199 平替',
-      folder: 'case3-mcu-mosfet-driver.eprj3',
-      verifyFn: (r) => {
-        const mos = r.items.find((i) => i.sourceInstance.partName.includes('IRF540'));
-        const nce = mos?.alternatives.find((a) => a.candidate.mpn === 'NCE6050KA');
-        const ir = r.items.find((i) => i.sourceInstance.partName.includes('IR2104'));
-        const eg = ir?.alternatives.find((a) => a.candidate.mpn === 'EG2104M');
-        const ok =
-          mos?.sourceInstance.context.detectedControlLogicV === 3.3 &&
-          Boolean(mos?.originalCircuitWarning) &&
-          nce?.safetyStatus === 'safe' &&
-          eg?.difficulty === 'pin_to_pin';
-        return {
-          pass: Boolean(ok),
-          detail: `识别 Q1 驱动电平=${mos?.sourceInstance.context.detectedControlLogicV}V，触发欠压告警=${Boolean(mos?.originalCircuitWarning)}，EG2104M=${eg?.difficulty}`,
-        };
-      },
-    },
-    {
-      name: '样例 4：电池待机 AMS1117 5mA 漏电预警 + 无编号模糊匹配 + 自定义接插件安全跳过',
-      folder: 'case4-unmapped-custom-parts.eprj3',
-      verifyFn: (r) => {
-        const ldo = r.items.find((i) => i.sourceInstance.partName.includes('AMS1117'));
-        const chg = r.items.find((i) => i.sourceInstance.partName.includes('LTC4054'));
-        const ok =
-          Boolean(ldo?.originalCircuitWarning) &&
-          chg?.matchConfidence === 'fuzzy_rule' &&
-          r.unmappedItems.length === 2;
-        return {
-          pass: Boolean(ok),
-          detail: `电池漏电告警=${Boolean(ldo?.originalCircuitWarning)}，无C编号LTC4054匹配=${chg?.matchConfidence}，自定义器件安全跳过=${r.unmappedItems.length}项`,
-        };
-      },
-    },
-  ];
-
-  let allPassed = true;
-  for (const c of checks) {
-    const projPath = path.join(examplesDir, c.folder);
-    const eschFile = path.join(projPath, 'schematic.esch2');
-
-    let formatBadge = '跳过官方CLI';
-    if (cliVer && fs.existsSync(eschFile)) {
-      const fv = await validateEprj3SourceWithOfficialCli(eschFile);
-      formatBadge = fv.ok ? '官方 format validate 0 错误' : `格式错误(${fv.errorCount})`;
-      if (!fv.ok) {
-        allPassed = false;
-      }
-    }
-
-    const parsed = parseEprj3Project(projPath);
-    const report = analyzeProjectComponents(parsed.components, {
-      boardCount: 5,
-      projectName: c.folder,
-      projectSource: projPath,
-    });
-    const res = c.verifyFn(report);
-    if (!res.pass) {
-      allPassed = false;
-    }
-
-    console.log(`${res.pass ? '✅ [通过]' : '❌ [失败]'} ${c.name}`);
-    console.log(`   ├─ 工程格式认证: ${formatBadge}`);
-    console.log(`   └─ 验收实测指标: ${res.detail}\n`);
-  }
-
-  if (!allPassed) {
-    console.error('❌ 存在未通过的验收项！');
-    process.exit(1);
-  }
-  console.log('🎉 全部 4 组真实 .eprj3 工程均 100% 通过赛事功能与官方格式闭环验收！');
+interface ExampleCheck {
+  folder: string;
+  name: string;
+  check: (report: ProjectCostReport) => { pass: boolean; detail: string };
 }
 
-async function handleBenchModels(args: string[]): Promise<void> {
-  const outPath = getFlagValue(args, '--out');
-  console.log('正在执行全球多模型厂商同一任务（24V 降压选型 + 低耐压防烧板拦截）兼容性检测...\n');
-  const records = await runMultiProviderBenchmark();
-  const md = formatModelBenchMarkdown(records);
-  console.log(md);
-  if (outPath) {
-    fs.mkdirSync(path.dirname(path.resolve(outPath)), { recursive: true });
-    fs.writeFileSync(outPath, md, 'utf8');
-    console.log(`✅ 多模型厂商兼容性验证记录已保存至: ${path.resolve(outPath)}`);
+const checks: ExampleCheck[] = [
+  {
+    folder: 'case1-motor-power-board.eprj3',
+    name: '样例 1 · 五片打样的起订量、换料费和批次总额',
+    check: ({ items, summary: s }) => {
+      const quantity = (ref: string) => items.find(item => item.designators.includes(ref))?.orderQuantity;
+      const plans = items.flatMap(item => item.alternatives.filter(a => a.includedInPlan));
+      const savedCents = plans.reduce((sum, a) => sum + Math.round(a.totalEstimatedSavingRmb * 100), 0);
+      return {
+        pass: s.pricedLines === 7 && s.plannedLines === 4 && plans.length === 4 &&
+          quantity('R1') === 100 && quantity('C1') === 20 && quantity('U1') === 5 &&
+          s.originalFeeRmb === 120 && s.optimizedFeeRmb === 60 &&
+          s.originalTotalCostRmb === 414.12 && s.optimizedTotalCostRmb === 303.70 &&
+          s.estimatedTotalSavingRmb === 110.42 && savedCents === 11042 && s.savingPercentage === 26.7,
+        detail: `计价 ${s.pricedLines} 行，采纳 ${s.plannedLines} 行，R1 采购 ${quantity('R1')} 颗，C1 采购 ${quantity('C1')} 颗。`
+          + `¥${s.originalTotalCostRmb.toFixed(2)} → ¥${s.optimizedTotalCostRmb.toFixed(2)}，预计节省 ¥${s.estimatedTotalSavingRmb.toFixed(2)}（${s.savingPercentage}%）`,
+      };
+    },
+  },
+  {
+    folder: 'case2-24v-industrial-buck.eprj3',
+    name: '样例 2 · 24V 母线的降压器和电容耐压检查',
+    check: ({ items }) => {
+      const buck = items.find(i => i.designators.includes('U1'));
+      const cap = items.find(i => i.designators.includes('C1'));
+      const chipStatus = (mpn: string) => buck?.alternatives.find(a => a.candidate.mpn === mpn)?.safetyStatus;
+      const capStatus = (code: string) => cap?.alternatives.find(a => a.candidate.lcscId === code)?.safetyStatus;
+      const sct = chipStatus('SCT2430STER'), sy = chipStatus('SY8089AAAC'), mt = chipStatus('MT2492');
+      const low = capStatus('C15850'), high = capStatus('C22367830');
+      return {
+        pass: buck?.sourceInstance.context.detectedInputVoltageV === 24 &&
+          sct === 'safe' && sy === 'danger' && mt === 'danger' && low === 'danger' && high === 'safe',
+        detail: `SCT2430STER=${sct}，SY8089AAAC=${sy}，MT2492=${mt}，25V 电容=${low}，50V 电容=${high}`,
+      };
+    },
+  },
+  {
+    folder: 'case3-mcu-mosfet-driver.eprj3',
+    name: '样例 3 · 跨器件追踪 STM32 的栅极驱动电平',
+    check: ({ items }) => {
+      const mos = items.find(i => i.designators.includes('Q1'));
+      const logic = mos?.sourceInstance.context.detectedControlLogicV;
+      const nce = mos?.alternatives.find(a => a.candidate.mpn === 'NCE6050KA');
+      const eg = items.find(i => i.designators.includes('U2'))?.alternatives.find(a => a.candidate.mpn === 'EG2104M');
+      return {
+        pass: logic === 3.3 && Boolean(mos?.originalCircuitWarning) &&
+          nce?.safetyStatus === 'danger' && !nce.includedInPlan && eg?.difficulty === 'pin_to_pin',
+        detail: `Q1 驱动 ${logic}V，原件告警=${Boolean(mos?.originalCircuitWarning)}，NCE6050KA=${nce?.safetyStatus}，EG2104M=${eg?.difficulty}`,
+      };
+    },
+  },
+  {
+    folder: 'case4-unmapped-custom-parts.eprj3',
+    name: '样例 4 · 电池待机、模糊匹配和未识别器件',
+    check: ({ items, unmappedItems, summary }) => {
+      const ldo = items.find(i => i.sourceInstance.partName.includes('AMS1117'));
+      const charger = items.find(i => i.sourceInstance.partName.includes('LTC4054'));
+      const standby = Boolean(ldo?.sourceInstance.context.isBatteryPowered && ldo.originalCircuitWarning);
+      return {
+        pass: standby && charger?.matchConfidence === 'fuzzy_rule' &&
+          charger.originalMaterialCostRmb === undefined && unmappedItems.length === 2 && summary.pricedLines === 1,
+        detail: `待机功耗告警=${standby}，LTC4054=${charger?.matchConfidence}，未识别 ${unmappedItems.length} 行，计价 ${summary.pricedLines} 行`,
+      };
+    },
+  },
+];
+
+async function handleVerify(requireCli: boolean): Promise<void> {
+  const examples = path.resolve(__dirname, '../../../examples');
+  const installed = detectLcedaProBinary();
+  const version = installed ? await getLcedaCliVersion() : undefined;
+  console.log('JLC-CostPilot · 四组 .eprj3 样例验收');
+  if (installed && !version) throw new Error('无法确认官方 CLI 版本，请检查 LCEDA_PRO_BIN');
+  console.log(version || '未找到 lceda-pro，跳过官方格式校验。');
+  let passed = true;
+  for (const test of checks) {
+    const project = path.join(examples, test.folder);
+    const parsed = parseEprj3Project(project);
+    const result = test.check(analyzeProjectComponents(parsed.components, { boardCount: 5 }));
+    const validation = version
+      ? await validateEprj3SourceWithOfficialCli(path.join(project, 'schematic.esch2'))
+      : undefined;
+    const ok = result.pass && (!validation || validation.ok);
+    passed = passed && ok;
+    console.log((ok ? '[通过] ' : '[失败] ') + test.name);
+    console.log('  ' + result.detail);
+    if (validation) {
+      console.log(`  官方格式校验 ${validation.errorCount} 个错误，${validation.warningCount} 个警告`);
+    }
+  }
+  if (!passed) throw new Error('样例规则或官方格式校验未通过');
+  if (!version && requireCli) throw new Error('--require-cli 需要安装 lceda-pro 或设置 LCEDA_PRO_BIN');
+  console.log(version ? '4 组样例规则及官方格式校验均通过。' : '4 组样例规则通过。官方格式校验已跳过。');
+}
+
+async function handleBenchModels({ has, stringOption, out }: Args): Promise<void> {
+  const response = stringOption('response');
+  if (has('prompt') && response) throw new Error('--prompt 与 --response 不能同时使用');
+  if (has('prompt')) {
+    writeResult(getModelBenchmarkPrompt(), out);
+  } else if (response) {
+    const result = verifyModelBenchmarkFile(response);
+    writeResult(JSON.stringify({ benchmarkId: MODEL_BENCHMARK_ID, mode: 'offline', ...result }, null, 2), out, [response]);
+    if (!result.passed) process.exitCode = 1;
+  } else {
+    const records = await runMultiProviderBenchmark();
+    writeResult(formatModelBenchMarkdown(records), out);
   }
 }
 
 async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  const sub = args[0];
-
-  if (!sub || sub === '--help' || sub === '-h' || sub === 'help') {
+  const [command, ...rest] = process.argv.slice(2);
+  if (!command || command === 'help' || process.argv.slice(2).some(a => a === '--help' || a === '-h')) {
     printHelp();
     return;
   }
-
-  switch (sub) {
+  switch (command) {
     case 'scan':
-      await handleScan(args.slice(1));
-      break;
+    case 'review':
     case 'compare':
-      await handleCompare(args.slice(1));
-      break;
+      return handleReport(command, readArgs(command, rest));
     case 'verify':
-      await handleVerify();
-      break;
+      return handleVerify(readArgs(command, rest).has('require-cli'));
     case 'bench-models':
-      await handleBenchModels(args.slice(1));
-      break;
+      return handleBenchModels(readArgs(command, rest));
     default:
-      console.error(`未知子命令: ${sub}`);
-      printHelp();
-      process.exit(1);
+      throw new Error('未知子命令 ' + command);
   }
 }
 
-main().catch((err) => {
-  console.error('执行出错:', (err as Error).message);
-  process.exit(1);
+main().catch((error: unknown) => {
+  console.error('执行失败 · ' + (error instanceof Error ? error.message : String(error)));
+  console.error('运行 jlc-cost --help 查看用法。');
+  process.exitCode = 1;
 });

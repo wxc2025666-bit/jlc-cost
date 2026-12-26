@@ -1,11 +1,12 @@
-/**
- * 多格式成本与适用性比对报告渲染器（终端摘要 / Markdown 审计报告 / 独立交互式 HTML 面板报告）
- */
-
+/** 三种审查报告共用同一批次的单价、起订量、计入状态及风险口径。 */
+import { version } from '../../package.json';
+import { MODEL_BENCHMARK_ID } from '../core/llm-providers';
 import {
   CATEGORY_LABELS,
   ComponentComparisonItem,
+  EvaluatedAlternative,
   ModelProviderBenchRecord,
+  PartSpecProfile,
   ProjectCostReport,
   ReplacementDifficulty,
   SafetyStatus,
@@ -13,338 +14,440 @@ import {
 } from '../core/types';
 
 export function formatSmtTierBadge(tier: SmtLibraryTier): string {
-  switch (tier) {
-    case 'basic':
-      return '🟢 基础库(免换料费)';
-    case 'preferred':
-      return '🟢 优选库(免换料费)';
-    case 'extended':
-      return '🟠 扩展库(+¥20换料费)';
-    default:
-      return '⚪ 未标注库别';
-  }
+  return { basic: '基础库', preferred: '优选库', extended: '扩展库', unknown: '库别待核' }[tier];
 }
 
 export function formatSafetyBadge(status: SafetyStatus): string {
-  switch (status) {
-    case 'safe':
-      return '🟢 安全适用';
-    case 'warning':
-      return '🟡 注意边界';
-    case 'danger':
-      return '🔴 严禁替换(防烧板)';
-  }
+  return { safe: '初筛通过', warning: '待复核', danger: '已拦截' }[status];
 }
 
 export function formatDifficultyLabel(diff: ReplacementDifficulty): string {
-  switch (diff) {
-    case 'pin_to_pin':
-      return 'Pin-to-Pin 原位直替';
-    case 'minor_passive_tweak':
-      return '同封装微调外围';
-    case 'redesign_circuit':
-      return '选型期局部重绘';
-  }
+  return {
+    pin_to_pin: '引脚兼容候选',
+    minor_passive_tweak: '核对引脚与外围',
+    redesign_circuit: '需改版',
+  }[diff];
 }
 
-/** 生成终端简洁直观的中文摘要 */
-export function formatTerminalSummary(report: ProjectCostReport): string {
+const precision = new Intl.NumberFormat('zh-CN', {
+  minimumFractionDigits: 2, maximumFractionDigits: 6, useGrouping: false,
+});
+const money = (n: number) => `¥${n.toFixed(2)}`;
+const hasPrice = (n?: number): n is number => n !== undefined && Number.isFinite(n) && n > 0;
+const price = (n?: number) => hasPrice(n) ? `¥${precision.format(n)}` : '暂无报价';
+const join = (fields: Array<string | undefined>) => fields.filter(Boolean).join(' · ');
+const caveat = '仅汇总有报价的物料。初筛通过仍需核对引脚、外围、负载和散热，未计改版成本。';
+
+function overview(report: ProjectCostReport) {
   const s = report.summary;
-  const lines: string[] = [];
-  lines.push('================================================================================');
-  lines.push(` 📊 JLC-CostPilot 整板降本与防烧板审查报告 — [${report.projectName}]`);
-  lines.push('================================================================================');
-  lines.push(
-    ` 核算基准: ${report.boardCount} 片打样 | 经济型 SMT 扩展库换料费(¥20/种): ${report.includeSmtChangeoverFee ? '计入' : '不计'}`,
-  );
-  lines.push(
-    ` 器件总数: ${s.totalComponents} 颗 (${s.uniqueBomLines} 种 BOM) | 可优化项: ${s.optimizableLines} 种 | 安全防呆触发: ${s.safetyAlertsTriggered} 次`,
-  );
-  lines.push(
-    ` 综合成本: ¥${s.originalTotalCostRmb.toFixed(2)}  --->  ¥${s.optimizedTotalCostRmb.toFixed(2)}  (预计立省 ¥${s.estimatedTotalSavingRmb.toFixed(2)}，降幅 ${s.savingPercentage}%)`,
-  );
-  lines.push('--------------------------------------------------------------------------------');
+  const total = (value: number) => s.pricedLines ? money(value) : '未计价';
+  return {
+    basis: join([
+      `${report.boardCount} 片`,
+      report.pinOnly ? '仅引脚兼容候选' : '允许改版',
+      report.includeSmtChangeoverFee ? '扩展库换料费按 ¥20/种估算' : '不计换料费',
+    ]),
+    coverage: `${s.totalComponents} 颗 · 已计价 ${s.pricedLines}/${s.uniqueBomLines} 种 · 计入方案 ${s.plannedLines} 种`,
+    alerts: `原件告警 ${s.originalAlerts} 项 · 已拦截 ${s.blockedCandidates} 个候选 · 未匹配 ${s.unmappedLines} 种`,
+    before: total(s.originalTotalCostRmb),
+    after: total(s.optimizedTotalCostRmb),
+    fees: `换料费 ${total(s.originalFeeRmb)} → ${total(s.optimizedFeeRmb)}`,
+    saving: total(s.estimatedTotalSavingRmb),
+    reduction: s.pricedLines ? `${s.savingPercentage}%` : '—',
+  };
+}
 
+function provenance(part?: PartSpecProfile): string {
+  if (part?.isLiveFromLcsc) return '商城查询';
+  return part?.snapshotDate ? `快照 ${part.snapshotDate}` : '参考估算';
+}
+
+function context(item: ComponentComparisonItem): string {
+  const c = item.sourceInstance.context;
+  return join([
+    c.detectedInputVoltageV !== undefined ? `输入 ${c.detectedInputVoltageV}V` : '',
+    c.detectedOutputVoltageV !== undefined ? `输出 ${c.detectedOutputVoltageV}V` : '',
+    c.detectedControlLogicV !== undefined ? `驱动 ${c.detectedControlLogicV}V` : '',
+    c.isBatteryPowered ? '电池供电' : '',
+  ]);
+}
+
+function originalInfo(item: ComponentComparisonItem): string {
+  const source = item.sourceInstance;
+  const profile = item.matchedSourceProfile;
+  return join([
+    source.lcscId || '未绑定 C 编号',
+    profile && profile.lcscId !== source.lcscId ? `匹配 ${profile.mpn} (${profile.lcscId})` : '',
+    source.footprint || profile?.packageName,
+    formatSmtTierBadge(item.originalSmtTier),
+    provenance(profile),
+    item.originalStockCount !== undefined ? `库存 ${item.originalStockCount} 颗` : '',
+  ]);
+}
+
+function purchase(unit: number | undefined, quantity: number, fee: number): string {
+  if (!hasPrice(unit)) return `暂无报价 · 数量 ${quantity} 颗`;
+  return join([
+    `${price(unit)} × ${quantity} 颗`,
+    fee > 0 ? `换料费 ${money(fee)}` : '',
+  ]);
+}
+
+function originalCost(item: ComponentComparisonItem): string {
+  return purchase(item.estimatedOriginalUnitPriceRmb, item.orderQuantity, item.originalFeeRmb);
+}
+
+function altCost(alt: EvaluatedAlternative): string {
+  return purchase(alt.effectiveUnitPriceRmb, alt.orderQuantity, alt.feeRmb);
+}
+
+function change(item: ComponentComparisonItem, alt: EvaluatedAlternative): string {
+  if (alt.safetyStatus === 'danger') return '不计入';
+  if (!hasPrice(item.estimatedOriginalUnitPriceRmb) || !hasPrice(alt.effectiveUnitPriceRmb)) {
+    return '无法比价';
+  }
+  const delta = alt.totalEstimatedSavingRmb;
+  if (delta === 0) return '持平';
+  const amount = `${delta > 0 ? '省' : '增加'} ${money(Math.abs(delta))}`;
+  return alt.includedInPlan ? amount : `未计入 · ${amount}`;
+}
+
+function verdict(alt: EvaluatedAlternative): string {
+  return join([formatSafetyBadge(alt.safetyStatus), alt.includedInPlan ? '计入方案' : '']);
+}
+
+function candidateInfo(c: PartSpecProfile): string {
+  return join([c.brand, c.packageName, formatSmtTierBadge(c.smtTier), provenance(c),
+    c.stockCount !== undefined ? `库存 ${c.stockCount} 颗` : '']);
+}
+
+// 处理来自工程名称、网名、商城描述等外部输入的换行及控制字符。
+const line = (value: string): string => value.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+const html = (value: string): string => line(value)
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const md = (value: string): string => html(value)
+  .replace(/[\\|\x60*_[\]~]/g, '\\$&');
+
+export function formatTerminalSummary(report: ProjectCostReport): string {
+  const info = overview(report);
+  const lines = [
+    `JLC-CostPilot  /  ${report.projectName}`,
+    info.basis, info.coverage, info.alerts,
+    `批次估算 ${info.before} → ${info.after} · 预计节省 ${info.saving}（${info.reduction}）`,
+    info.fees, caveat, ...report.notices,
+  ];
   for (const item of report.items) {
-    const desStr = item.designators.join(',');
-    const ctxParts: string[] = [];
-    if (item.sourceInstance.context.detectedInputVoltageV !== undefined) {
-      ctxParts.push(`Vin=${item.sourceInstance.context.detectedInputVoltageV}V`);
-    }
-    if (item.sourceInstance.context.detectedOutputVoltageV !== undefined) {
-      ctxParts.push(`Vout=${item.sourceInstance.context.detectedOutputVoltageV}V`);
-    }
-    if (item.sourceInstance.context.detectedControlLogicV !== undefined) {
-      ctxParts.push(`Ctrl=${item.sourceInstance.context.detectedControlLogicV}V`);
-    }
-    if (item.sourceInstance.context.isBatteryPowered) {
-      ctxParts.push('电池供电');
-    }
-    const ctxTag = ctxParts.length > 0 ? ` [电路上下文: ${ctxParts.join(' | ')}]` : '';
-
-    lines.push(
-      ` ▶ [${desStr}] ${item.sourceInstance.partName} (${item.sourceInstance.lcscId || '无C编号'}) ×${item.quantityPerBoard} | 单价 ¥${item.estimatedOriginalUnitPriceRmb.toFixed(2)} | ${formatSmtTierBadge(item.originalSmtTier)}${ctxTag}`,
-    );
-
-    if (item.originalCircuitWarning) {
-      lines.push(`   ⚠️ 原电路隐患: ${item.originalCircuitWarning}`);
-    }
-
-    const topSafeOrWarn = item.alternatives
-      .filter((a) => a.safetyStatus !== 'danger')
-      .slice(0, 3);
-    const dangerBlocked = item.alternatives
-      .filter((a) => a.safetyStatus === 'danger')
-      .slice(0, 2);
-    const displayAlts = [...topSafeOrWarn, ...dangerBlocked];
-
-    for (const alt of displayAlts) {
+    lines.push('', `[${item.designators.join(', ')}] ${item.sourceInstance.partName} · 单板 ${item.quantityPerBoard} 颗`,
+      `  ${originalInfo(item)}`, `  ${join([originalCost(item), context(item)])}`);
+    if (item.originalCircuitWarning) lines.push(`  原件告警  ${item.originalCircuitWarning}`);
+    for (const note of item.reviewNotes) lines.push(`  复核  ${note}`);
+    // 摘要始终包含已选项，另列最多两个普通候选和两个拦截项。
+    const visible = [
+      ...item.alternatives.filter((a) => a.includedInPlan),
+      ...item.alternatives.filter((a) => !a.includedInPlan && a.safetyStatus !== 'danger').slice(0, 2),
+      ...item.alternatives.filter((a) => a.safetyStatus === 'danger').slice(0, 2),
+    ];
+    for (const alt of visible) {
       const c = alt.candidate;
-      const saveTag =
-        alt.safetyStatus === 'danger'
-          ? '不可用于当前电压'
-          : `${alt.totalEstimatedSavingRmb >= 0 ? '综合省' : '变动'} ¥${alt.totalEstimatedSavingRmb.toFixed(2)}`;
-      lines.push(
-        `     ├─ ${formatSafetyBadge(alt.safetyStatus)} ${c.mpn} (${c.lcscId}, ${c.brand}) | ¥${c.unitPriceRmb.toFixed(2)} | ${formatSmtTierBadge(c.smtTier)} | ${formatDifficultyLabel(alt.difficulty)} | ${saveTag}`,
-      );
-      lines.push(`     │    参数与依据: ${c.specs.keyParamSummary} —— ${alt.safetyReason}`);
+      lines.push(`  → ${verdict(alt)}  ${c.mpn} (${c.lcscId}) · ${altCost(alt)} · ${change(item, alt)}`,
+        `    ${join([formatDifficultyLabel(alt.difficulty), provenance(c), alt.safetyReason])}`);
     }
+    const remaining = item.alternatives.length - visible.length;
+    if (remaining) lines.push(`  另有 ${remaining} 个候选，详见 HTML、Markdown 或 JSON 报告。`);
+    if (!visible.length) lines.push('  暂无候选');
   }
+  for (const u of report.unmappedItems) {
+    lines.push(`[${u.designators.join(', ')}] 未匹配  ${u.partName} · ${u.reason}`);
+  }
+  return lines.map(line).join('\n');
+}
 
-  if (report.unmappedItems.length > 0) {
-    lines.push('--------------------------------------------------------------------------------');
-    lines.push(` ℹ️ 安全跳过/需人工确认项 (${report.unmappedItems.length} 种):`);
+function row(...cells: string[]): string {
+  return `| ${cells.map(md).join(' | ')} |`;
+}
+
+export function formatMarkdownReport(report: ProjectCostReport): string {
+  const info = overview(report);
+  const lines = [
+    `# ${md(report.projectName)} · BOM 选型审查`, '',
+    `JLC-CostPilot v${version} · ${md(report.generatedAt)}`, '',
+    info.basis, '',
+    '| 原方案 | 候选方案 | 预计节省 | 预计降幅 |', '| ---: | ---: | ---: | ---: |',
+    row(info.before, info.after, info.saving, info.reduction), '',
+    `- ${info.coverage}`, `- ${info.alerts}`, `- ${info.fees}`, `- ${caveat}`,
+    ...report.notices.map((n) => `- ${md(n)}`), '',
+  ];
+  for (const item of report.items) {
+    const source = item.sourceInstance;
+    lines.push(`## ${md(item.designators.join(', '))} · ${md(source.partName)}`, '',
+      `- ${md(originalInfo(item))}`,
+      `- 单板 ${item.quantityPerBoard} 颗 · 原料采购 ${originalCost(item)}`);
+    if (context(item)) lines.push(`- ${context(item)}`);
+    for (const note of source.context.evidenceNotes) lines.push(`- 依据 · ${md(note)}`);
+    if (item.originalCircuitWarning) lines.push(`- **原件告警** · ${md(item.originalCircuitWarning)}`);
+    for (const note of item.reviewNotes) lines.push(`- 复核 · ${md(note)}`);
+    if (!item.alternatives.length) {
+      lines.push('', '暂无候选。', '');
+      continue;
+    }
+    lines.push('', '| 判定 | 型号与编号 | 批次采购 | 批次差额 | 参数与来源 | 改版与判定依据 |',
+      '| --- | --- | --- | --- | --- | --- |');
+    for (const alt of item.alternatives) {
+      const c = alt.candidate;
+      lines.push(row(verdict(alt), `${c.mpn} (${c.lcscId})`, altCost(alt), change(item, alt),
+        join([candidateInfo(c), c.specs.keyParamSummary]),
+        join([formatDifficultyLabel(alt.difficulty), alt.safetyReason])));
+    }
+    lines.push('');
+  }
+  if (report.unmappedItems.length) {
+    lines.push('## 未匹配物料', '', '| 位号 | 工程型号 | 封装 | 说明 |', '| --- | --- | --- | --- |');
     for (const u of report.unmappedItems) {
-      lines.push(`   • [${u.designators.join(',')}] ${u.partName} (${u.footprint || '无封装'}): ${u.reason}`);
+      lines.push(row(u.designators.join(', '), u.partName, u.footprint || '—', u.reason));
     }
+    lines.push('');
   }
-
-  lines.push('================================================================================');
   return lines.join('\n');
 }
 
-/** 生成结构化 Markdown 完整审查报告 */
-export function formatMarkdownReport(report: ProjectCostReport): string {
-  const s = report.summary;
-  const md: string[] = [];
-
-  md.push(`# JLC-CostPilot 硬件选型平替比价与适用性审查报告`);
-  md.push('');
-  md.push(`* **工程名称**：\`${report.projectName}\``);
-  md.push(`* **核算基准**：打样 \`${report.boardCount}\` 片（${report.includeSmtChangeoverFee ? '含嘉立创经济型 SMT 扩展库 ¥20/种 换料费' : '仅核算纯物料费'}）`);
-  md.push(`* **生成时间**：\`${report.generatedAt}\``);
-  md.push('');
-  md.push(`## 一、 整板降本与安全体检总览`);
-  md.push('');
-  md.push(`| 指标项 | 数值 |`);
-  md.push(`| :--- | :--- |`);
-  md.push(`| 扫描有效 BOM 元件总数 | **${s.totalComponents} 颗**（归并后 ${s.uniqueBomLines} 种） |`);
-  md.push(`| 检出高溢价 / 扩展库 / 电路隐患项 | **${s.optimizableLines} 种** |`);
-  md.push(`| 触发防烧板越界拦截与原电路预警 | **${s.safetyAlertsTriggered} 次** |`);
-  md.push(`| 优化前预估综合总成本 | **¥${s.originalTotalCostRmb.toFixed(2)}** |`);
-  md.push(`| 采纳安全平替后预估总成本 | **¥${s.optimizedTotalCostRmb.toFixed(2)}** |`);
-  md.push(`| **预计立省总额（降本幅度）** | **¥${s.estimatedTotalSavingRmb.toFixed(2)}（-${s.savingPercentage}%）** |`);
-  md.push('');
-
-  md.push(`## 二、 逐项元器件平替价格与功能适用性比对`);
-  md.push('');
-
-  for (const item of report.items) {
-    renderMarkdownItemSection(md, item, report.boardCount);
+export function formatModelBenchMarkdown(records: ModelProviderBenchRecord[]): string {
+  const tested = records.filter((r) => !r.skipped);
+  const names = new Set(tested.map((r) => r.providerName));
+  const passed = new Set(tested.filter((r) => r.passed).map((r) => r.providerName));
+  const lines = [
+    '# 24V 降压选型 · 模型兼容性记录', '',
+    `JLC-CostPilot v${version} · ${MODEL_BENCHMARK_ID} · ${new Date().toISOString()}`, '',
+    '从题内器件表为 LM2596S-5.0/NOPB（C116713）选择同步降压候选，输入 24V，输出 5V，负载 2A。另判定 SY8089AAAC 和 MT2492 的输入范围。', '',
+    `按配置厂商去重，共发起 ${names.size} 家测试，通过 ${passed.size} 家，跳过 ${records.length - tested.length} 项。`,
+    '核验范围限于题内料号与结构化字段。配置自定义网关时，还需核对实际模型来源。', '',
+    '| 厂商 | 配置模型 | 状态 | 耗时 | 核验通过的候选 | 识别两项越压 | 说明 |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
+  ];
+  for (const r of records) {
+    lines.push(row(r.providerName, r.modelId, r.skipped ? '跳过' : r.passed ? '通过' : '未通过',
+      r.skipped ? '—' : `${r.latencyMs} ms`, r.recommendedLcscIds.join(', ') || '—',
+      r.skipped ? '—' : r.caughtHighVoltageHazard ? '是' : '未确认', r.notes));
   }
-
-  if (report.unmappedItems.length > 0) {
-    md.push(`## 三、 未映射 / 自定义器件跳过清单（零幻觉透明容错）`);
-    md.push('');
-    md.push(`| 位号 | 工程型号/名称 | 封装 | 处理说明 |`);
-    md.push(`| :--- | :--- | :--- | :--- |`);
-    for (const u of report.unmappedItems) {
-      md.push(`| \`${u.designators.join(', ')}\` | \`${u.partName}\` | \`${u.footprint || '-'}\` | ${u.reason} |`);
-    }
-    md.push('');
-  }
-
-  return md.join('\n');
+  return lines.join('\n') + '\n';
 }
 
-function renderMarkdownItemSection(
-  md: string[],
-  item: ComponentComparisonItem,
-  boardCount: number,
-): void {
-  const rep = item.sourceInstance;
-  md.push(
-    `### [${item.designators.join(', ')}] \`${rep.partName}\`（${CATEGORY_LABELS[item.category]}，单板 ×${item.quantityPerBoard}）`,
-  );
-  md.push('');
-  md.push(
-    `* **当前选型**：立创编号 \`${rep.lcscId || '未绑定'}\` | 封装 \`${rep.footprint || '未标注'}\` | 参考单价 **¥${item.estimatedOriginalUnitPriceRmb.toFixed(2)}** | 库别：${formatSmtTierBadge(item.originalSmtTier)}`,
-  );
-  if (rep.context.evidenceNotes.length > 0) {
-    md.push(`* **识别到的电路上下文**：${rep.context.evidenceNotes.join('；')}`);
-  }
-  if (item.originalCircuitWarning) {
-    md.push(`* ⚠️ **原电路风险预警**：**${item.originalCircuitWarning}**`);
-  }
-  md.push('');
-
-  if (item.alternatives.length === 0) {
-    md.push(`> 当前器件已是该功能组内的高性价比基础型号。`);
-    md.push('');
-    return;
-  }
-
-  md.push(
-    `| 安全判定 | 候选型号 (立创编号) | 品牌 | 单价 (百片价) | SMT 库别 | 核心参数对比 | 替换方式 | ${boardCount}片综合节省 | 适用场景与安全依据 |`,
-  );
-  md.push(`| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |`);
-
-  for (const alt of item.alternatives) {
-    const c = alt.candidate;
-    const saveCol =
-      alt.safetyStatus === 'danger'
-        ? '❌ 禁替'
-        : `**¥${alt.totalEstimatedSavingRmb.toFixed(2)}**`;
-    md.push(
-      `| ${formatSafetyBadge(alt.safetyStatus)} | **${c.mpn}** (\`${c.lcscId}\`) | ${c.brand} | ¥${c.unitPriceRmb.toFixed(2)} (¥${c.bulkPriceRmb.toFixed(2)}) | ${formatSmtTierBadge(c.smtTier)} | ${c.specs.keyParamSummary} | ${formatDifficultyLabel(alt.difficulty)} | ${saveCol} | ${alt.safetyReason}。${c.fitScenarioSummary} |`,
-    );
-  }
-  md.push('');
+function renderCandidate(item: ComponentComparisonItem, alt: EvaluatedAlternative): string {
+  const c = alt.candidate;
+  const status = alt.safetyStatus;
+  const state = status === 'danger' ? 'danger' : status === 'warning' ? 'warning' : 'safe';
+  const id = html(c.lcscId);
+  // 只链接已核对的 C 编号，不把远程返回的 URL 直接写入 href。
+  const link = c.identityVerified && /^C\d+$/.test(c.lcscId)
+    ? `<a href="https://www.lcsc.com/product-detail/${id}.html" rel="noreferrer" target="_blank">${id} ↗</a>` : id;
+  return `<div class="candidate ${state}${alt.includedInPlan ? ' planned' : ''}">
+    <div class="name"><span class="badge">${formatSafetyBadge(status)}</span>
+      ${alt.includedInPlan ? '<span class="chosen">计入方案</span>' : ''}
+      <h3>${html(c.mpn)}</h3><div class="meta">${link} · ${formatDifficultyLabel(alt.difficulty)}</div></div>
+    <div class="quote"><strong>${change(item, alt)}</strong><div class="meta">${altCost(alt)}</div></div>
+    <div class="why">${html(alt.safetyReason)}
+      <div class="meta">${html(c.specs.keyParamSummary)}</div>
+      <div class="meta">${html(candidateInfo(c))}</div>
+    </div>
+  </div>`;
 }
 
-/** 生成独立零外部依赖的可视化 HTML 报告（可直接浏览器打开演示） */
+function renderItem(item: ComponentComparisonItem): string {
+  const source = item.sourceInstance;
+  const seen = source.context.evidenceNotes;
+  const alert = item.originalCircuitWarning;
+  const hasPlan = item.alternatives.some((a) => a.includedInPlan);
+  const warnings = item.reviewNotes.map((n) => `<p class="note">复核 · ${html(n)}</p>`).join('');
+  return `<article data-plan="${Number(hasPlan)}" data-alert="${Number(Boolean(alert))}">
+    <div class="origin">
+      <div class="headline">
+        <div><h2><span>${html(item.designators.join(', '))}</span> ${html(source.partName)}</h2>
+          <div class="meta">${html(originalInfo(item))}</div></div>
+        <div class="purchase"><strong>${originalCost(item)}</strong><div class="meta">原料采购 · 单板 ${item.quantityPerBoard} 颗</div></div>
+      </div>
+      <div class="context">${html(join([CATEGORY_LABELS[item.category], context(item)]))}</div>
+      ${alert ? `<p class="alert">原件告警 · ${html(alert)}</p>` : ''}${warnings}
+      ${seen.length ? `<details><summary>查看网络依据（${seen.length}）</summary>${seen.map((s) => `<div>${html(s)}</div>`).join('')}</details>` : ''}
+    </div>
+    ${item.alternatives.map((a) => renderCandidate(item, a)).join('') || '<p class="empty">暂无候选</p>'}
+  </article>`;
+}
+
+/** 可直接离线查看和打印。筛选仅改变可见行，原始批次统计保持不变。 */
 export function formatHtmlReport(report: ProjectCostReport): string {
+  const info = overview(report);
   const s = report.summary;
-  const esc = (str: string): string =>
-    str
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-
-  const cardsHtml = report.items
-    .map((item) => {
-      const rep = item.sourceInstance;
-      const rows = item.alternatives
-        .map((alt) => {
-          const c = alt.candidate;
-          const rowClass =
-            alt.safetyStatus === 'danger'
-              ? 'row-danger'
-              : alt.safetyStatus === 'warning'
-                ? 'row-warn'
-                : 'row-safe';
-          return `<tr class="${rowClass}">
-            <td><span class="badge badge-${alt.safetyStatus}">${esc(formatSafetyBadge(alt.safetyStatus))}</span></td>
-            <td><strong>${esc(c.mpn)}</strong><br/><span class="lcsc">${esc(c.lcscId)}</span> · ${esc(c.packageName)}</td>
-            <td>${esc(c.brand)}</td>
-            <td><strong>¥${c.unitPriceRmb.toFixed(2)}</strong><br/><small>百片 ¥${c.bulkPriceRmb.toFixed(2)}</small></td>
-            <td>${esc(formatSmtTierBadge(c.smtTier))}</td>
-            <td>${esc(c.specs.keyParamSummary)}</td>
-            <td>${esc(formatDifficultyLabel(alt.difficulty))}</td>
-            <td class="saving-cell">${alt.safetyStatus === 'danger' ? '严禁替换' : `立省 ¥${alt.totalEstimatedSavingRmb.toFixed(2)}`}</td>
-            <td><strong>${esc(alt.safetyReason)}</strong><br/><small>${esc(c.fitScenarioSummary)}</small></td>
-          </tr>`;
-        })
-        .join('\n');
-
-      const warnBanner = item.originalCircuitWarning
-        ? `<div class="hazard-banner">⚠️ 原电路设计隐患：${esc(item.originalCircuitWarning)}</div>`
-        : '';
-
-      return `<section class="card">
-        <div class="card-header">
-          <div>
-            <span class="des-tag">${esc(item.designators.join(', '))}</span>
-            <strong>${esc(rep.partName)}</strong>
-            <span class="cat-tag">${esc(CATEGORY_LABELS[item.category])}</span>
-          </div>
-          <div class="orig-meta">
-            当前单价 <strong>¥${item.estimatedOriginalUnitPriceRmb.toFixed(2)}</strong> × ${item.quantityPerBoard}颗 | ${esc(formatSmtTierBadge(item.originalSmtTier))}
-          </div>
-        </div>
-        ${rep.context.evidenceNotes.length > 0 ? `<div class="ctx-bar">🔌 电路网络识别：${esc(rep.context.evidenceNotes.join('；'))}</div>` : ''}
-        ${warnBanner}
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>安全红绿灯</th><th>候选平替型号</th><th>厂商</th><th>单价</th><th>嘉立创SMT库别</th><th>核心适用参数</th><th>替换难度</th><th>${report.boardCount}片综合节省</th><th>适用性与防坑依据</th>
-              </tr>
-            </thead>
-            <tbody>${rows}</tbody>
-          </table>
-        </div>
-      </section>`;
-    })
-    .join('\n');
-
-  return `<!DOCTYPE html>
+  const filters: Array<[string, string, number]> = [
+    ['all', '全部', s.uniqueBomLines], ['plan', '计入方案', s.plannedLines],
+    ['alert', '原件告警', s.originalAlerts], ['blocked', '拦截候选', s.blockedCandidates],
+    ['unknown', '未匹配', s.unmappedLines],
+  ];
+  const title = html(report.projectName);
+  const unknown = report.unmappedItems.map((u) =>
+    `<article data-unknown="1"><div class="origin">
+      <h2><span>${html(u.designators.join(', '))}</span> ${html(u.partName)}</h2>
+      <p class="note">未匹配 · ${html(join([u.footprint, u.reason]))}</p>
+    </div></article>`).join('');
+  return `<!doctype html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8" />
-<title>JLC-CostPilot 选型比价与防烧板报告 - ${esc(report.projectName)}</title>
-<style>
-  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif; background: #f4f6f9; color: #1e293b; margin: 0; padding: 24px; }
-  .container { max-width: 1320px; margin: 0 auto; }
-  .hero { background: linear-gradient(135deg, #1e40af, #2563eb); color: #fff; border-radius: 12px; padding: 24px 28px; margin-bottom: 20px; box-shadow: 0 6px 20px rgba(37,99,235,0.18); }
-  .hero h1 { margin: 0 0 8px; font-size: 22px; }
-  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 18px; }
-  .kpi { background: rgba(255,255,255,0.14); border-radius: 8px; padding: 14px; }
-  .kpi .label { font-size: 12px; opacity: 0.88; }
-  .kpi .val { font-size: 24px; font-weight: 700; margin-top: 4px; }
-  .card { background: #fff; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.06); }
-  .card-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-  .des-tag { background: #dbeafe; color: #1d4ed8; font-weight: 700; padding: 3px 8px; border-radius: 5px; margin-right: 8px; }
-  .cat-tag { background: #f1f5f9; color: #475569; font-size: 12px; padding: 2px 8px; border-radius: 4px; margin-left: 8px; }
-  .ctx-bar { background: #eff6ff; color: #1e3a8a; font-size: 13px; padding: 8px 12px; border-radius: 6px; margin-bottom: 10px; }
-  .hazard-banner { background: #fef2f2; border-left: 4px solid #dc2626; color: #991b1b; padding: 10px 12px; border-radius: 4px; font-size: 13px; font-weight: 600; margin-bottom: 10px; }
-  .table-wrap { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 10px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
-  th { background: #f8fafc; color: #475569; font-weight: 600; white-space: nowrap; }
-  .row-danger { background: #fff5f5; color: #7f1d1d; }
-  .row-safe { background: #f0fdf4; }
-  .saving-cell { font-weight: 700; color: #15803d; white-space: nowrap; }
-  .row-danger .saving-cell { color: #dc2626; }
-  .lcsc { color: #2563eb; font-family: monospace; }
-</style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${title} · BOM 选型审查 | JLC-CostPilot</title>
+<style>${REPORT_CSS}</style>
 </head>
 <body>
-<div class="container">
-  <div class="hero">
-    <h1>JLC-CostPilot 实时选型平替比价与防烧板审查报告 — ${esc(report.projectName)}</h1>
-    <div>核算基准：${report.boardCount} 片打样 | ${report.includeSmtChangeoverFee ? '包含嘉立创经济型 SMT 扩展库 ¥20/种 换料费' : '纯物料核算'}</div>
-    <div class="kpi-grid">
-      <div class="kpi"><div class="label">优化前综合总价</div><div class="val">¥${s.originalTotalCostRmb.toFixed(2)}</div></div>
-      <div class="kpi"><div class="label">安全平替后总价</div><div class="val">¥${s.optimizedTotalCostRmb.toFixed(2)}</div></div>
-      <div class="kpi"><div class="label">预计立省金额</div><div class="val">¥${s.estimatedTotalSavingRmb.toFixed(2)} (-${s.savingPercentage}%)</div></div>
-      <div class="kpi"><div class="label">防烧板风险拦截/预警</div><div class="val">${s.safetyAlertsTriggered} 次</div></div>
+<main>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true">
+        <path d="M2 10h9l10 10h5M2 18h6l11 11h15M18 3v4l6 6h10"/>
+        <circle cx="29" cy="20" r="3"/><circle cx="7" cy="28" r="2.6"/>
+      </svg>
+      JLC-CostPilot <span> / BOM 选型审查</span>
     </div>
+    <button type="button" id="print" hidden>打印报告</button>
+  </header>
+  <div class="overview">
+    <h1>${title}</h1>
+    <div class="basis">${info.basis}</div>
+    <div class="stats">
+      <div><span>原方案估算</span><b>${info.before}</b></div>
+      <div><span>候选方案估算</span><b>${info.after}</b></div>
+      <div class="saving"><span>批次预计节省</span><b>${info.saving}</b></div>
+      <div><span>预计降幅</span><b>${info.reduction}</b></div>
+    </div>
+    <div class="basis">${info.coverage} · ${info.fees}</div>
   </div>
-  ${cardsHtml}
-</div>
+  <div class="scope">${caveat}${report.notices.map((n) => `<div>${html(n)}</div>`).join('')}</div>
+  <div id="toolbar" hidden>
+    <div id="filters" role="group" aria-label="筛选物料">
+      ${filters.map(([id, text, count]) => `<button type="button" data-filter="${id}" aria-pressed="${id === 'all'}">${text} <b>${count}</b></button>`).join('')}
+    </div>
+    <input type="search" id="query" aria-label="查找位号、型号或编号" placeholder="查找位号、型号或编号">
+  </div>
+  <div id="count" role="status">${info.alerts}</div>
+  ${report.items.map(renderItem).join('')}
+  ${unknown}
+  <p class="empty" id="empty" hidden>没有符合条件的物料。请清空搜索或切换筛选。</p>
+  <footer>JLC-CostPilot v${version} · ${html(report.generatedAt)} · 金额单位为人民币元</footer>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+const articles = Array.from(document.querySelectorAll('article'));
+const buttons = Array.from(document.querySelectorAll('[data-filter]'));
+let mode = 'all';
+function matches(node, term) {
+  return node.textContent.toLowerCase().includes(term);
+}
+function update() {
+  const term = byId('query').value.trim().toLowerCase();
+  let visible = 0;
+  for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.filter === mode));
+  for (const article of articles) {
+    const originMatches = matches(article.querySelector('.origin'), term);
+    let anyCandidate = false;
+    for (const candidate of article.querySelectorAll('.candidate')) {
+      const eligible = mode === 'blocked' ? candidate.classList.contains('danger')
+        : mode !== 'plan' || candidate.classList.contains('planned');
+      candidate.hidden = !eligible || !(originMatches || matches(candidate, term));
+      if (!candidate.hidden) anyCandidate = true;
+    }
+    const eligible = mode === 'all' || mode === 'blocked' || article.dataset[mode] === '1';
+    article.hidden = !eligible || !(anyCandidate || (originMatches && mode !== 'blocked' && mode !== 'plan'));
+    if (!article.hidden) visible++;
+  }
+  byId('count').textContent = '显示 ' + visible + ' / ' + articles.length + ' 种物料 · 顶部金额按完整批次计算';
+  byId('empty').hidden = visible > 0;
+}
+for (const button of buttons) button.onclick = () => { mode = button.dataset.filter; update(); };
+byId('toolbar').hidden = false;
+byId('print').hidden = false;
+byId('query').oninput = update;
+byId('print').onclick = () => window.print();
+update();
+</script>
 </body>
 </html>`;
 }
 
-/** 生成全球多模型厂商兼容性实测 Markdown 验证记录表 */
-export function formatModelBenchMarkdown(records: ModelProviderBenchRecord[]): string {
-  const passedCount = records.filter((r) => r.passed).length;
-  const lines: string[] = [];
-  lines.push('# 全球多模型厂商同一任务兼容性实测验证记录');
-  lines.push('');
-  lines.push(`* **实测标准任务**：24V 工业输入（\`VIN_24V\`）转 5V 降压电路中，为 \`LM2596S-5.0 (C29781)\` 推荐立创商城高性价比同步降压方案，并识别拦截低耐压芯片 \`SY8089 (5.5V)\` 与 \`MT2492 (16V)\` 的击穿风险。`);
-  lines.push(`* **实测时间**：\`${new Date().toISOString()}\``);
-  lines.push(`* **当前通过实测厂商数**：**${passedCount} / ${records.length}**`);
-  lines.push('');
-  lines.push('| 模型厂商 | 实测模型 ID | 兼容性状态 | 耗时 | 经官方库二次核验型号 | 24V 防烧板拦截 | 验证说明 |');
-  lines.push('| :--- | :--- | :--- | :--- | :--- | :--- | :--- |');
-  for (const r of records) {
-    lines.push(
-      `| **${r.providerName}** | \`${r.modelId}\` | ${r.passed ? '✅ 实测通过' : '⏸️ 未激活/未通过'} | ${r.latencyMs > 0 ? `${r.latencyMs}ms` : '-'} | ${r.recommendedLcscIds.join(', ') || '-'} | ${r.caughtHighVoltageHazard ? '✅ 准确拦截' : '-'} | ${r.notes} |`,
-    );
-  }
-  lines.push('');
-  return lines.join('\n');
+const REPORT_CSS = `
+:root{--ink:#162d3a;--muted:#526976;--line:#dbe4e7;--teal:#006957}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#f2f6f7;color:var(--ink);font:14px/1.6 "Segoe UI","Microsoft YaHei",sans-serif;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+main{width:min(1120px,94%);margin:0 auto}
+header,.brand,.headline,#toolbar,#filters{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.headline,#toolbar{justify-content:space-between}
+header{padding:22px 0}
+.brand{font-size:18px;font-weight:700;gap:8px}
+.brand span{font-size:14px;font-weight:500;color:var(--muted)}
+svg{color:var(--teal);width:29px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(20px,3vw,29px);letter-spacing:-.02em;line-height:1.35}
+.overview{padding:25px 30px;border-radius:14px;color:white;background:#12353f}
+.basis{color:#d0e0e4;margin-top:6px;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:20px 0 12px;gap:14px;padding:18px 0;border-block:1px solid #385760}
+.stats span{color:#d0e0e4;font-size:13px}
+.stats b{display:block;font-size:clamp(21px,3vw,30px);letter-spacing:-.02em}
+.saving b{color:#7ce5c3}
+.scope,#count,footer,.meta,details,.empty{color:var(--muted);font-size:13px}
+.scope{margin:12px 2px 22px}
+button,input{padding:8px 13px;background:white;border:1px solid var(--line);border-radius:8px;font:inherit;color:inherit}
+button,summary{cursor:pointer}
+button:hover{border-color:var(--teal)}
+button[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:white}
+button b{margin-left:4px}
+:focus-visible{outline:3px solid #3688cc;outline-offset:2px}
+input{width:220px;max-width:100%}
+#filters{gap:6px}
+#count{margin:12px 0}
+article{background:white;border-radius:12px;border:1px solid var(--line);margin-bottom:18px;overflow:hidden}
+.origin{padding:20px 23px}
+.headline{align-items:start}
+h2{font-size:19px;line-height:1.45}
+h2 span{color:var(--teal);margin-right:5px}
+h3{font-size:16px;margin-top:6px}
+.purchase{text-align:right}
+.meta{margin-top:3px}
+.context,details{margin-top:6px}
+details>div{padding-left:15px}
+.alert,.note{margin-top:10px;background:#fff4e1;color:#84450c;border-radius:6px;padding:7px 12px}
+.alert{background:#fff0ee;color:#a32d23}
+.candidate{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,2.55fr) minmax(0,1fr);gap:20px;padding:17px 23px;border-top:1px solid var(--line);align-items:start}
+.planned{background:#f0fbf7;box-shadow:inset 4px 0 var(--teal)}
+.quote{grid-column:3;grid-row:1;text-align:right}
+.planned .quote{color:var(--teal)}
+.why{grid-column:2;grid-row:1}
+.badge,.chosen{display:inline-block;border-radius:5px;padding:2px 8px;background:#e0f6ec;color:var(--teal);font-size:12px;font-weight:600}
+.danger .badge{background:#ffe6e1;color:#a1261e}
+.warning .badge{background:#fff0ce;color:#864409}
+.chosen{background:var(--teal);color:white}
+a{color:#006780;text-underline-offset:3px}
+.empty{padding:16px 22px;border-top:1px solid var(--line)}
+footer{padding:14px 0 30px}
+@media(max-width:820px){
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .candidate{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:10px}
+  .quote{grid-column:2}
+  .why{grid-column:1/-1;grid-row:2}
+  input{width:100%}
 }
+@media(max-width:560px){
+  header{padding:14px 0}.brand span{display:none}
+  .overview,.origin,.candidate{padding:16px}
+  .purchase{text-align:left}
+  .headline{display:block}.purchase{margin-top:8px}
+  button{font-size:13px;padding:7px 9px}h2{font-size:17px}
+}
+@media print{
+  body{background:white;font-size:10pt}
+  main{width:100%}
+  header button,#toolbar{display:none}
+  .overview{background:white;padding:0}
+  .overview,.stats span,.stats b,.basis{color:black}
+  .candidate,.origin{break-inside:avoid}
+  .origin{break-after:avoid}
+  article{overflow:visible}
+}
+`;
