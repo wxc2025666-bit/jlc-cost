@@ -7,6 +7,7 @@ import { CATEGORY_LABELS, ComponentComparisonItem, EvaluatedAlternative, PartSpe
   ProjectCostReport, SchematicComponentInstance, SmtLibraryTier } from '../core/types';
 import { getEdaHost, locatePrimitive, lookupForPanel, placePart, readCanvas, selectionSignature } from './eda-host';
 
+import { bindReview } from './review-dialog';
 declare const DEMO_SHEETS: string[];
 const titles = ['12V 电机控制板', '24V 工业降压板', '3.3V 栅极驱动', '电池供电与自定义器件'];
 const el = (id: string) => document.getElementById(id)!;
@@ -27,6 +28,7 @@ let data: SchematicComponentInstance[] = [];
 let title = '', mode = '', caseId = 0, boards = 5, filter = 'all', focused = '', find = '';
 let bundles = new Map<string,LiveChipLookupBundle>();
 let report: ProjectCostReport;
+const invalidateReview = bindReview(() => report, saveFile);
 let messages: string[] = [];
 let requestId = 0, lastSignature = '', polling = false;
 let toastTimer: ReturnType<typeof setTimeout>;
@@ -75,6 +77,7 @@ function activeParts() {
   return data.filter(p => !input('chips').checked || isChipOrPowerSemiconductor(p));
 }
 function calculate() {
+  if (invalidateReview()) toast('核算条件已变化，请重新核验提案');
   // 每次从不可变原始图页重算。模拟不会改写原图，也不覆盖其他电源域。
   const item = report?.items.find(i => idFor(i) === focused);
   const simulated = item && (val('vin') || val('logic') || input('battery').checked);
@@ -245,9 +248,12 @@ function download(csv: boolean) {
   }
   for (const u of report.unmappedItems) rows.push([u.designators.join(','),u.partName,'','','','','','未匹配','',u.reason]);
   const content = csv ? '\uFEFF' + rows.map(row=>row.map(cell).join(',')).join('\r\n') : JSON.stringify(report,null,2);
+  saveFile(content, 'costpilot-' + boards + (csv ? '.csv' : '.json'), csv?'text/csv;charset=utf-8':'application/json');
+}
+function saveFile(content: string, name: string, type: string) {
   const a = document.createElement('a');
-  a.download = 'costpilot-' + boards + (csv ? '.csv' : '.json');
-  a.href = URL.createObjectURL(new Blob([content],{type:csv?'text/csv;charset=utf-8':'application/json'}));
+  a.download = name;
+  a.href = URL.createObjectURL(new Blob([content],{type}));
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),2000);
 }

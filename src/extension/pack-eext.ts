@@ -134,7 +134,11 @@ export async function packEasyEdaExtension(): Promise<{
   });
   const panelBuild = await esbuild.build({
     absWorkingDir: projectRoot,
-    define: { DEMO_SHEETS: JSON.stringify(demoSheets) },
+    define: {
+      DEMO_SHEETS: JSON.stringify(demoSheets),
+      REVIEW_SAMPLES: JSON.stringify(['case2-codex.json', 'review-unsafe.json'].map(file =>
+        JSON.parse(fs.readFileSync(path.join(projectRoot, 'docs', file), 'utf8')))),
+    },
     external: ['fs', 'path'],
     entryPoints: [path.join(extSrcDir, 'panel-app.ts')],
     bundle: true,

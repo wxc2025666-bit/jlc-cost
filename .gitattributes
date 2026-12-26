@@ -4,3 +4,7 @@
 *.edev2 text eol=lf
 *.efoo2 text eol=lf
 *.epcb2 text eol=lf
+*.eext binary
+*.webm binary
+release/panel-preview.html text eol=lf
+docs/*-task.txt text eol=lf

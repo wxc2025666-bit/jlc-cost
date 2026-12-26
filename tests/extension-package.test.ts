@@ -29,5 +29,9 @@ describe('嘉立创 EDA .eext 扩展包构建测试', () => {
     assert.ok(html.includes('SCT2430STER'));
     assert.ok(html.includes('SY8089AAAC'));
     assert.ok(html.includes('placeComponentWithMouse'));
+    assert.ok(html.includes('id="review-dialog"'));
+    assert.ok(html.includes('bom-v1-f256761dc4497ae7'));
+    assert.ok(html.includes('故意构造的错误提案'));
+    assert.doesNotMatch(html, /require\(["'](?:node:)?crypto["']\)/);
   });
 });
