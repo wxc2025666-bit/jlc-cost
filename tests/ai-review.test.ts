@@ -1,10 +1,12 @@
 import * as assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import { auditReview, createReviewPrompt } from '../src/core/ai-review';
 import { analyzeProjectComponents } from '../src/core/cost-engine';
 import { parseEprj3Project } from '../src/core/eprj3-parser';
 import { ProjectCostReport } from '../src/core/types';
+import * as browser from '../src/extension/review-browser';
 
 const load = (name: string) => JSON.parse(readFileSync('docs/review-' + name + '.json', 'utf8'));
 const project = parseEprj3Project('examples/case2-24v-industrial-buck.eprj3');
@@ -18,6 +20,40 @@ function submit(r: ProjectCostReport, ...picks: unknown[]) {
   const scenarioId = createReviewPrompt(r).match(/bom-v1-[a-f0-9]+/)?.[0];
   return auditReview(r, { scenarioId, picks });
 }
+
+describe('浏览器与 CLI 提案互通', () => {
+  // Node 18 默认没有全局 Web Crypto。仅在测试期间将标准实现装到全局。
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+  function restore() {
+    if (original) Object.defineProperty(globalThis, 'crypto', original);
+    else Reflect.deleteProperty(globalThis, 'crypto');
+  }
+
+  it('UTF-8 任务、编号及有效、越压、过期回答的核验结果完全相同', async (t) => {
+    t.after(restore);
+    Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
+    const changed = { ...report, boardCount: report.boardCount + 1 };
+    for (const r of [report, changed]) {
+      assert.equal(await browser.createReviewPrompt(r), createReviewPrompt(r));
+      for (const input of [valid, load('unsafe'), null]) {
+        assert.deepEqual(await browser.auditReview(r, input), auditReview(r, input));
+      }
+    }
+    assert.equal((await browser.auditReview(report, valid)).passed, true);
+    assert.match((await browser.auditReview(changed, valid)).violations.join(), /任务编号/);
+    const copy = structuredClone(report);
+    const pending = browser.auditReview(copy, valid);
+    copy.boardCount++;
+    await assert.rejects(pending, /已变化/);
+  });
+
+  it('无 crypto.subtle 时明确提示 CLI 路径，不生成或接受缺失编号', async (t) => {
+    t.after(restore);
+    Object.defineProperty(globalThis, 'crypto', { value: {}, configurable: true });
+    await assert.rejects(browser.createReviewPrompt(report), /Web Crypto.*CLI review/);
+    await assert.rejects(browser.auditReview(report, valid), /Web Crypto.*CLI review/);
+  });
+});
 
 describe('外部 AI 提案与本地规则闭环', () => {
   it('任务隐藏机器路径和建议答案，运行时间与候选排序不改变任务编号', () => {
