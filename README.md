@@ -2,7 +2,7 @@
 
 **同一张板，允许改版能省多少钱？如果只动同引脚器件呢？** 读入嘉立创 EDA 专业版原理图，先按网络电压、控制电平和器件参数筛选，再按实际订购量与换料费试算。也可以让 AI 提交一份候选清单，由本地规则逐行验算。
 
-[下载独立面板](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/panel-preview.html) · [下载 EDA 插件](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/jlc-cost-pilot-v1.2.0.eext) · [73 秒演示视频](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/docs/demo.webm) · [实测记录](docs/validation.md) · [AI 提案示例](docs/ai-review.md)
+[下载独立面板](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/panel-preview.html) · [下载 EDA 插件](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/jlc-cost-pilot-v1.2.0.eext) · [82 秒演示视频](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/docs/demo.webm) · [实测记录](docs/validation.md) · [AI 提案示例](docs/ai-review.md)
 
 `#嘉立创EDA AI生态热身赛`　｜　[MIT](LICENSE)　｜　默认离线，无需 API Key
 
@@ -12,10 +12,11 @@
 
 下载 [panel-preview.html](release/panel-preview.html)，用浏览器打开。如果浏览器显示源码，先另存为 HTML。面板包含四份原始 `.esch2` 样例，使用与 CLI 相同的解析器。
 
-1. **看边界。** 打开默认的 24V 降压板，点输入上限图中的 MT2492。16V 上限低于当前输入，对应操作被锁定。切到“拦截”还能检查 C1 的 25V 备选电容。
-2. **看改版代价。** 切到 12V 电机控制板，先选 5 片，再勾选“仅同引脚候选”。预计节省从 ¥110.42 降到 ¥41.21。点开位号查看数量、单价和外围复核要求。
-3. **追驱动来源。** 切到 3.3V 栅极驱动，查看 Q1 的信号网络和原件告警。将驱动电平模拟为 10V，对照结果变化。模拟只影响当前选中的物料组，不改写原理图。
-4. **换成自己的图。** 导入同一工程的 `.esch2` 和相关符号文件，或用 CLI 扫整个目录。导出 CSV 清单交给采购，导出 JSON 保存核对依据。在线查询需主动点击，失败时保留能核对的本地资料。
+1. **给 AI 的降本建议做一次复核。** 保留默认的 24V 降压板和 5 片设置，点右上角“AI 提案核验”。先点“核验 Codex 原答”，本地重算差额 ¥50.80。再点“试试越压反例”，查看 5.5V 器件为何被拦截。关闭窗口，切到 100 片复用原答，任务编号将不再匹配。
+2. **看电压边界。** 点输入上限图中的 MT2492。16V 上限低于当前输入，对应操作被锁定。切到“拦截”还能检查 C1 的 25V 备选电容。
+3. **看改版代价。** 切到 12V 电机控制板，先选 5 片，再勾选“仅同引脚候选”。预计节省从 ¥110.42 降到 ¥41.21。点开位号查看数量、单价和外围复核要求。
+4. **追驱动来源。** 切到 3.3V 栅极驱动，查看 Q1 的信号网络和原件告警。将驱动电平模拟为 10V，对照结果变化。模拟只影响当前选中的物料组，不改写原理图。
+5. **换成自己的图。** 导入同一工程的 `.esch2` 和相关符号文件，或用 CLI 扫整个目录。导出 CSV 清单交给采购，导出 JSON 保存核对依据。在线查询需主动点击，失败时保留能核对的本地资料。
 
 ## 可复现的验收结果
 
