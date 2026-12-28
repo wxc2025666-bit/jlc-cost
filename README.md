@@ -2,9 +2,11 @@
 
 **同一张板，允许改版能省多少钱？如果只动同引脚器件呢？** 读入嘉立创 EDA 专业版原理图，先按网络电压、控制电平和器件参数筛选，再按实际订购量与换料费试算。在面板里选用自己的 AI 服务，让模型解释选型和改版代价，再由本地规则逐项检查。
 
-[**下载完整体验包 ZIP**](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/JLC-CostPilot-v1.3.0.zip) · [下载独立面板](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/panel-preview.html) · [下载 EDA 插件](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/jlc-cost-pilot-v1.3.0.eext) · [92 秒竖屏讲解与下载教程](docs/vertical.md) · [82 秒横屏演示](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/docs/demo.webm) · [实测记录](docs/validation.md) · [AI 提案示例](docs/ai-review.md)
+[**下载完整体验包 ZIP**](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/JLC-CostPilot-v1.3.0.zip) · [下载独立面板](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/panel-preview.html) · [下载 EDA 插件](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/jlc-cost-pilot-v1.3.0.eext) · [42 秒精简版与 100 秒 AI 操作详解](docs/ai-video.md) · [82 秒横屏演示](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/docs/demo.webm) · [实测记录](docs/validation.md) · [AI 提案示例](docs/ai-review.md)
 
 [![Windows 与 Linux 自动验收](https://github.com/wxc2025666-bit/jlc-cost/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/wxc2025666-bit/jlc-cost/actions/workflows/check.yml)　[MIT](LICENSE)　｜　默认离线，无需 API Key　｜　`#嘉立创EDA AI生态热身赛`
+
+[▶ 42 秒看选型比价](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/docs/ai-short.webm)　[▶ 100 秒看完整操作与 AI 实测](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/docs/ai-vertical.webm)　[视频时间轴与字幕](docs/ai-video.md)
 
 ## 从芯片选贵了说起
 
