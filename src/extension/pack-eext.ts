@@ -183,6 +183,27 @@ export async function packEasyEdaExtension(): Promise<{
   fs.writeFileSync(eextPath, zipBuffer);
   fs.writeFileSync(previewHtmlPath, finalPanelHtml, 'utf8');
 
+  // 独立启动器只依赖 Node 内置模块。发行包不收录 .env、用户工程或本机配置。
+  const launcher = await esbuild.build({
+    absWorkingDir: projectRoot,
+    entryPoints: [path.join(projectRoot, 'src/cli/panel-server.ts')],
+    bundle: true, write: false, platform: 'node', format: 'cjs', target: 'node22', charset: 'utf8',
+  });
+  const uiFile = (name: string) => fs.readFileSync(path.join(extSrcDir, 'ui', name), 'utf8').replace(/\r?\n/g, '\r\n');
+  const serverJs = Buffer.from(launcher.outputFiles[0].text);
+  const winCmd = Buffer.from(uiFile('start-ai.cmd'));
+  fs.writeFileSync(path.join(releaseDir, 'ai-panel.cjs'), serverJs);
+  fs.writeFileSync(path.join(releaseDir, 'start-ai.cmd'), winCmd);
+  const kit = createZipArchive([
+    { zipPath: '使用说明.txt', content: Buffer.from('\uFEFF' + uiFile('quickstart.txt')) },
+    { zipPath: path.basename(eextPath), content: zipBuffer },
+    { zipPath: 'panel-preview.html', content: Buffer.from(finalPanelHtml) },
+    { zipPath: 'ai-panel.cjs', content: serverJs },
+    { zipPath: 'start-ai.cmd', content: winCmd },
+    { zipPath: 'LICENSE', content: Buffer.from(fs.readFileSync(path.join(projectRoot, 'LICENSE'), 'utf8').replace(/\r\n/g, '\n')) },
+  ]);
+  fs.writeFileSync(path.join(releaseDir, 'JLC-CostPilot-v' + extManifest.version + '.zip'), kit);
+
   console.log(`✅ 嘉立创 EDA 扩展安装包已生成: ${eextPath} (${(zipBuffer.length / 1024).toFixed(1)} KB)`);
   console.log(`✅ 侧边栏独立可视化交互预览页已生成: ${previewHtmlPath}`);
 

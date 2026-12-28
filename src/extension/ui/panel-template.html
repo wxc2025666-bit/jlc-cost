@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
 <title>JLC-CostPilot · 电路选型审查</title>
 <style>
 *{box-sizing:border-box}
@@ -128,7 +129,53 @@ a{color:#1559a1;text-decoration:none}a:hover{text-decoration:underline}
 footer{color:var(--dim);font-size:12px;line-height:1.8;padding:3px 1px 20px}
 #toast-bar{position:fixed;bottom:20px;max-width:90vw;left:50%;transform:translateX(-50%);padding:12px 17px;background:#10273e;color:#fff;border-radius:8px;pointer-events:none;opacity:0;z-index:10}
 #toast-bar.visible{opacity:1}
-#review-open{color:#93f0d6;border-color:#447976}
+#ai-open{display:flex;align-items:center;gap:5px;font-weight:700;background:#76efd0;border-color:#76efd0;color:#0a393c}
+#ai-open:hover{background:#affbe6}
+#ai-dialog{width:min(700px,96vw);padding:0}
+#ai-dialog .ai-head{padding:18px 23px 14px;border-bottom:1px solid var(--line)}
+.ai-head h2{display:flex;align-items:center;gap:10px}
+.ai-head span{font-size:12px;font-weight:500;padding:3px 8px;border-radius:6px;color:#016653;background:#e1f7f0}
+.ai-content{padding:18px 23px 20px}
+#ai-info{font-size:13px;color:var(--dim);margin-top:4px}
+#ai-scope{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 15px;background:#edf6fb;border-radius:10px;color:#204969;font-size:13px;flex-wrap:wrap}
+#ai-scope b{font-size:15px}
+.ai-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ai-fields>div{min-width:0}
+#ai-dialog input,#ai-dialog select{width:100%;height:38px;font-size:14px;border-radius:7px;padding:6px 10px;border:1px solid #bfcfda;background:white}
+#ai-dialog input:focus,#ai-dialog select:focus{border-color:#108675;outline:2px solid #4bbfa13d}
+#ai-dialog .label span{float:right;font-weight:400;font-size:12px}
+#ai-dialog details{font-size:13px;line-height:1.65}
+.ai-fold{padding:10px 0;border-top:1px solid var(--line)}
+#ai-bridge{margin-top:14px}
+#ai-dialog summary{color:var(--blue);cursor:pointer}
+#ai-dialog .ai-fold summary{font-weight:600}
+#ai-dialog pre{white-space:pre-wrap;max-height:200px;overflow:auto;overflow-wrap:anywhere;margin:8px 0 0;padding:10px;background:#f5f8fa;border-radius:6px;font:12px/1.6 Consolas,monospace}
+#ai-route{font-size:12px;color:var(--dim);margin-top:6px}
+#ai-note{font-size:13px;color:#34526a;border-radius:8px;padding:10px 13px;background:#f4f7fa}
+#ai-dialog .ai-foot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:17px 0 0}
+#ai-send{margin-left:auto;padding:9px 23px;font-size:14px}
+#ai-dialog button:disabled{opacity:.52;cursor:default}
+#ai-status{margin-top:14px;font-size:13px;padding:10px 12px;border-radius:8px}
+#ai-status:empty{display:none}
+#ai-status.working{background:#e2f4ef;color:var(--teal)}
+#ai-result{font-size:13px;line-height:1.7;padding:15px 16px;border-radius:10px}
+#ai-result b,#ai-result small{display:block;margin-top:9px}
+#ai-result h2{font-size:18px}
+#ai-result details{margin:4px 0}
+#ai-result small{font:12px/1.5 Consolas,monospace}
+#ai-advice{margin-top:14px;font-size:14px;line-height:1.7}
+#ai-advice ul{padding-left:20px;margin:4px 0}
+#ai-advice b{display:block;margin-top:8px}
+#ai-meta{color:var(--dim);font-size:12px;margin:0 0 10px}
+@media(max-width:540px){
+  #ai-dialog .ai-head,.ai-content{padding:14px}
+  .ai-head span{display:none}
+  .ai-fields{grid-template-columns:1fr;gap:0}
+  #ai-dialog .label{margin-top:12px}
+  #ai-scope{gap:3px}
+  #ai-send{padding:8px 14px;font-size:13px}
+  #ai-dialog .ai-foot{gap:7px}
+}
 dialog{width:min(660px,96vw);max-width:96vw;max-height:94vh;border:0;border-radius:15px;padding:24px;color:var(--ink);box-shadow:0 16px 80px #00173136;overflow-wrap:anywhere}
 dialog::backdrop{background:#0d233bb0}
 dialog h2{font-size:19px}
@@ -175,8 +222,8 @@ section.lookup{display:grid;grid-template-columns:1fr 2fr;gap:7px;align-items:ce
 <body>
 <header><div class="wrap">
 <div class="brand"><svg viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#75e1c1"/><g stroke="#0d3b42" stroke-width="2.6" stroke-linecap="round"><path d="M9 11h9l9 9v5M9 25v-5l5-5M20 11h7"/><circle cx="9" cy="11" r="2.2" fill="#75e1c1"/><circle cx="9" cy="25" r="2.2" fill="#75e1c1"/><circle cx="27" cy="25" r="2.2" fill="#75e1c1"/></g></svg>
-<div>JLC<span> CostPilot</span></div><div class="version">v1.2.0</div></div>
-<div class="actions"><span id="env" class="env">本地分析</span><button id="review-open">AI 提案核验</button><button id="export-csv">导出清单</button><button id="export-json">导出 JSON</button></div>
+<div>JLC<span> CostPilot</span></div><div class="version">v1.3.0</div></div>
+<div class="actions"><span id="env" class="env">本地分析</span><button id="ai-open"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M10 2Q11 12 20 13Q11 14 10 24Q9 14 0 13Q9 12 10 2M19 0Q20 5 24 5Q20 6 19 10Q18 6 14 5Q18 5 19 0"/></svg>AI 智能分析</button><button id="review-open">离线核验</button><button id="export-csv">导出清单</button><button id="export-json">导出 JSON</button></div>
 </div></header>
 <main class="wrap">
 <aside>
@@ -226,12 +273,47 @@ section.lookup{display:grid;grid-template-columns:1fr 2fr;gap:7px;align-items:ce
 </div>
 </main>
 <div id="toast-bar" role="status"></div>
+<dialog id="ai-dialog" aria-labelledby="ai-title">
+<div class="ai-head"><div class="split"><h2 id="ai-title">AI 智能分析 <span>模型提议 · 本机核验</span></h2><button id="ai-close" class="outline">关闭</button></div>
+<p id="ai-info"></p></div>
+<div class="ai-content">
+<div id="ai-setup">
+<div id="ai-scope"><b id="ai-counts"></b><span id="ai-plan"></span></div>
+<div class="ai-fields">
+<div><label for="ai-provider" class="label">模型服务</label><select id="ai-provider"></select></div>
+<div><label for="ai-model" class="label">模型 ID <span>可修改</span></label><input type="text" id="ai-model" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="256"></div>
+</div>
+<label class="label" for="ai-key"><span>切换服务或关闭窗口后清空</span><b id="ai-key-label">API Key</b></label>
+<input type="password" id="ai-key" maxlength="4096" autocomplete="off" spellcheck="false" placeholder="填写所选服务的 API Key">
+<p id="ai-route"></p>
+<details id="ai-bridge" class="ai-fold">
+<summary id="ai-bridge-title">连接受限？使用本机启动器</summary>
+<p class="guide">在自己的电脑上运行下载包里的 start-ai.cmd（需 Node.js 22+）。可直接用自动打开的面板，也可在此粘贴它显示的 EDA 配对码。请勿使用他人提供的配对码。</p>
+<label class="label" for="ai-pair">EDA 配对码</label><input type="password" id="ai-pair" autocomplete="off" maxlength="72" placeholder="端口.配对码，关闭面板后清空">
+</details>
+<details id="ai-preview" class="ai-fold"><summary id="ai-preview-label">预览发送内容</summary>
+<pre id="ai-messages" tabindex="0"></pre></details>
+<p id="ai-note"></p>
+</div>
+<div id="ai-answer" hidden>
+<p id="ai-meta"></p><div id="ai-result"></div><div id="ai-advice"></div>
+<p class="guide">模型文字仅供参考。投板前请核对数据手册、封装、外围电路和改版成本。</p>
+<div class="ai-foot"><button class="primary" id="ai-save">导出核验报告</button><button id="ai-replay">导出提案 JSON</button><button id="ai-back">重新分析</button></div>
+</div>
+<div id="ai-status" role="status" aria-live="polite"></div>
+<div id="ai-controls" class="ai-foot">
+<button id="ai-offline" class="outline">无密钥？试试离线核验</button>
+<button id="ai-send" class="primary" disabled>发送并分析</button>
+<button id="ai-cancel" hidden>停止等待</button>
+</div>
+</div>
+</dialog>
 <dialog id="review-dialog" aria-labelledby="review-title">
-<div class="split"><h2 id="review-title">AI 提案核验</h2><button id="review-close" class="outline">关闭</button></div>
+<div class="split"><h2 id="review-title">离线核验 · AI 提案</h2><button id="review-close" class="outline">关闭</button></div>
 <p id="review-info" class="caption"></p>
 <div class="evidence">
 <div class="split"><b>用当前工程出题</b><button id="review-export" class="outline">导出任务 TXT</button></div>
-<p class="guide">任务含位号、型号、报价与网络线索。请脱敏后自行交给模型。面板不会上传数据。</p>
+<p class="guide">任务含位号、型号、报价与网络线索。请脱敏后自行交给模型。此处只导出文件，不发起请求。</p>
 </div>
 <div class="row"><b>离线回放</b><button id="review-example">核验 Codex 原答</button><button id="review-unsafe" class="red">试试越压反例</button></div>
 <p class="guide">两份回答对应示例 02 的默认 5 片方案。更改条件后可测试旧回答失效。</p>

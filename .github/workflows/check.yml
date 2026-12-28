@@ -27,14 +27,21 @@ jobs:
       - name: Replay project review offline
         run: node dist/src/cli/index.js review examples/case2-24v-industrial-buck.eprj3 --response docs/case2-codex.json
       - name: Check that bundled panel matches source
-        run: git diff --exit-code -- release/panel-preview.html
+        run: git diff --exit-code -- release/panel-preview.html release/ai-panel.cjs release/start-ai.cmd
       - name: Compare extension contents independently of ZIP compression
         shell: python
         run: |
           import io, subprocess, zipfile
-          package = 'release/jlc-cost-pilot-v1.2.0.eext'
-          original = subprocess.check_output(['git', 'show', 'HEAD:' + package])
-          with zipfile.ZipFile(io.BytesIO(original)) as a, zipfile.ZipFile(package) as b:
-              assert a.namelist() == b.namelist()
-              for name in a.namelist():
-                  assert a.read(name) == b.read(name), name
+          def compare_packages(original, built):
+              with zipfile.ZipFile(io.BytesIO(original)) as a, zipfile.ZipFile(io.BytesIO(built)) as b:
+                  assert a.namelist() == b.namelist()
+                  for name in a.namelist():
+                      if name.endswith('.eext'):
+                          compare_packages(a.read(name), b.read(name))
+                      else:
+                          assert a.read(name) == b.read(name), name
+
+          for package in ['release/jlc-cost-pilot-v1.3.0.eext', 'release/JLC-CostPilot-v1.3.0.zip']:
+              original = subprocess.check_output(['git', 'show', 'HEAD:' + package])
+              with open(package, 'rb') as f:
+                  compare_packages(original, f.read())

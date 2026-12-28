@@ -6,7 +6,7 @@ declare const REVIEW_SAMPLES: unknown[];
 const maxBytes = 1024 * 1024;
 const byId = (id: string) => document.getElementById(id)!;
 
-function showDecisions(box: HTMLElement, result: ReviewResult, report: ProjectCostReport, reasons: unknown[]) {
+export function showDecisions(box: HTMLElement, result: ReviewResult, report: ProjectCostReport, reasons: unknown[], live = false) {
   // 来自图纸与回答的文本一律以纯文本显示。
   function line(tag: string, value: string, css = '') {
     const node = document.createElement(tag);
@@ -19,17 +19,25 @@ function showDecisions(box: HTMLElement, result: ReviewResult, report: ProjectCo
   line('h2', result.passed
     ? '通过初筛 · 本地重算可省 ¥' + result.estimatedTotalSavingRmb!.toFixed(2)
     : '提案未通过 · 整单不计收益');
+  if (live && result.passed) {
+    line('p', '已计价部分 ¥' + result.originalTotalCostRmb.toFixed(2) + ' → ¥' +
+      result.proposedTotalCostRmb!.toFixed(2) + '  ·  本地默认方案预计可省 ¥' +
+      report.summary.estimatedTotalSavingRmb.toFixed(2) + '（两个方案不可叠加）');
+  }
   if (!result.decisions.length) line('p', result.violations.join('。'));
   for (const d of result.decisions) {
     const label = d.designators?.join(', ') || '第 ' + d.index + ' 项';
     const alt = d.candidateId && report.items.find(i => i.designators === d.designators)
       ?.alternatives.find(a => a.candidate.lcscId === d.candidateId);
     const pair = alt ? '  ·  ' + d.sourceId + ' → ' + alt.candidate.mpn + ' (' + d.candidateId + ')' : '';
-    line('b', label + pair + '  ·  ' + (d.passed ? '通过' : '拦截'));
+    line('b', label + pair + '  ·  ' + (d.passed ? '通过' + (live ? ' · 省 ¥' + d.savingRmb!.toFixed(2) : '') : '拦截'));
     if (d.violations.length) line('p', d.violations.join('。'));
     if (d.localEvidence) line('p', d.localEvidence);
     if (d.passed && alt && alt.difficulty !== 'pin_to_pin') {
       line('p', alt.difficulty === 'redesign_circuit' ? '需改版，估算尚未扣除改版费用。' : '需核对封装引脚与外围参数。');
+    }
+    if (live && d.passed && alt && alt.candidate.schematicChangeGuide) {
+      line('p', '改版核对 · ' + alt.candidate.schematicChangeGuide);
     }
     const reason = reasons[d.index - 1];
     if (typeof reason === 'string' && reason.length <= 500 && reason.trim()) {

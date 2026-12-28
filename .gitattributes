@@ -8,3 +8,6 @@
 *.webm binary
 release/panel-preview.html text eol=lf
 docs/*-task.txt text eol=lf
+release/ai-panel.cjs text eol=lf
+release/start-ai.cmd text eol=crlf
+*.zip binary
