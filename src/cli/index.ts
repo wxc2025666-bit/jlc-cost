@@ -4,7 +4,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { parseArgs } from 'node:util';
 import { analyzeProjectComponents } from '../core/cost-engine';
-import { auditReview, createReviewPrompt } from '../core/ai-review';
+import { auditReview, createLiveTask, createReviewPrompt } from '../core/ai-review';
+import { parseLiveAnswer, REVIEW_SYSTEM } from '../core/live-review';
+import { modelErrorHint, requestModel, REVIEW_PROVIDERS } from '../core/model-client';
 import { parseEprj3Project } from '../core/eprj3-parser';
 import {
   detectLcedaProBinary,
@@ -14,6 +16,7 @@ import {
 import { fetchLiveBundlesForComponents, LiveLookupIssue } from '../core/live-lcsc-client';
 import {
   getModelBenchmarkPrompt,
+  loadLocalDotEnv,
   MODEL_BENCHMARK_ID,
   runMultiProviderBenchmark,
   verifyModelBenchmarkFile,
@@ -34,6 +37,7 @@ JLC-CostPilot · 嘉立创 EDA 元器件成本估算与电气边界检查
   jlc-cost scan <工程目录、.eprj3 或 .esch2 文件> [--chips-only]
   jlc-cost compare <型号或 C 编号> [--vin V] [--vout V] [--logic V] [--battery]
   jlc-cost review <工程> [--boards N] [--pin-only] [--no-smt-fee] [--response <提案.json>] [--out <文件>]
+  jlc-cost review <工程> --provider <服务> [--model ID] [--preview] [--out <文件>]
   jlc-cost verify [--require-cli]
   jlc-cost bench-models [--prompt | --response <回答.json>] [--out <文件>]
 
@@ -47,6 +51,10 @@ scan 和 compare 共用选项
 
 验收和模型评测
   review           导出本工程选型任务。带 --response 可离线复核 AI 提案，拒绝时退出码为 1
+  --provider       仅向指定服务发送精简物料和候选数据，云端可能计费。不可与 --response 混用
+                   ${REVIEW_PROVIDERS.map(p => p.id).join('、')}
+  --model          覆盖所选服务的模型 ID，默认读取环境变量、当前目录 .env 或预设值
+  --preview        仅预览将发送的系统消息和任务，无需密钥，不发送请求
   verify           检查四组样例。有官方 CLI 时同时校验格式
   --require-cli    找不到 lceda-pro 时也返回失败，可用 LCEDA_PRO_BIN 指定路径
   --prompt         离线输出固定题面
@@ -58,6 +66,7 @@ scan 和 compare 共用选项
   jlc-cost scan ./examples/case2-24v-industrial-buck.eprj3 --format html --out report.html
   jlc-cost compare C116713 --vin 24 --vout 5 --format json
   jlc-cost compare IRF540NPBF --vin 12 --logic 3.3
+  jlc-cost review ./examples/case2-24v-industrial-buck.eprj3 --provider local --preview
   jlc-cost bench-models --prompt --out question.txt
   jlc-cost bench-models --response answer.json
 `);
@@ -70,7 +79,10 @@ const reportOptions = {
 };
 const commands = {
   scan: { ...reportOptions, 'chips-only': flag },
-  review: { boards: value, out: value, response: value, 'no-smt-fee': flag, 'pin-only': flag },
+  review: {
+    boards: value, out: value, response: value, 'no-smt-fee': flag, 'pin-only': flag,
+    provider: value, model: value, preview: flag,
+  },
   compare: { ...reportOptions, vin: value, vout: value, logic: value, battery: flag },
   verify: { 'require-cli': flag },
   'bench-models': { prompt: flag, response: value, out: value },
@@ -99,21 +111,39 @@ function readArgs(command: Command, args: string[]) {
   }
   const stringOption = (name: string) => typeof values[name] === 'string' ? values[name] : undefined;
   const has = (name: string) => values[name] === true;
+  if (command === 'review') {
+    const liveOptions = has('preview') || stringOption('model') !== undefined;
+    if (stringOption('response') && (liveOptions || stringOption('provider'))) {
+      throw new Error('--response 不能与 --provider、--model 或 --preview 同时使用');
+    }
+    if (liveOptions && !stringOption('provider')) throw new Error('--model 和 --preview 需要显式指定 --provider');
+  }
   return { target, has, stringOption, out: stringOption('out') };
 }
 type Args = ReturnType<typeof readArgs>;
+
+function checkDestination(out: string, inputs: string[]): string {
+  const dest = path.resolve(out);
+  if (/^\.env[. ]*$/i.test(path.basename(dest))) throw new Error('--out 不能覆盖 .env');
+  const existing = fs.lstatSync(dest, { throwIfNoEntry: false, bigint: true });
+  if (existing) {
+    if (!existing.isFile()) throw new Error('--out 应为普通文件，不能写入目录或符号链接');
+    for (const input of [...inputs, '.env']) {
+      const stat = fs.statSync(input, { throwIfNoEntry: false, bigint: true });
+      if (stat && stat.dev === existing.dev && stat.ino === existing.ino) {
+        throw new Error('--out 不能覆盖输入文件或 .env');
+      }
+    }
+  }
+  return dest;
+}
 
 function writeResult(text: string, out?: string, inputs: string[] = []): void {
   if (!out) {
     console.log(text);
     return;
   }
-  const dest = path.resolve(out);
-  const existing = fs.statSync(dest, { throwIfNoEntry: false, bigint: true });
-  if (existing && inputs.some(input => {
-    const stat = fs.statSync(input, { bigint: true });
-    return stat.dev === existing.dev && stat.ino === existing.ino;
-  })) throw new Error('--out 不能覆盖输入文件');
+  const dest = checkDestination(out, inputs);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   fs.writeFileSync(dest, text, 'utf8');
   console.error('已写入 ' + dest);
@@ -151,6 +181,41 @@ const liveIssueLabels: Record<LiveLookupIssue, string> = {
   invalid_response: '接口返回数据无效',
 };
 
+async function handleLiveReview(report: ProjectCostReport, args: Args, providerId: string, inputs: string[]) {
+  const provider = REVIEW_PROVIDERS.find(p => p.id === providerId);
+  if (!provider) throw new Error('未知的 --provider，可选 ' + REVIEW_PROVIDERS.map(p => p.id).join('、'));
+  // 计费请求前先检查输出位置，写入时再次检查。
+  if (args.out) checkDestination(args.out, inputs);
+  const task = createLiveTask(report);
+  loadLocalDotEnv();
+  const apiKey = process.env[provider.apiKeyEnv]?.trim() ?? '';
+  const model = args.stringOption('model')?.trim() || process.env[provider.modelEnv]?.trim() || provider.defaultModel;
+  if (model.length > 256 || /[\u0000-\u001f\u007f]/.test(model)) throw new Error('请检查模型 ID');
+  const messages = { system: REVIEW_SYSTEM, prompt: task.prompt };
+  if (args.has('preview')) {
+    if (apiKey && [model, messages.system, messages.prompt].some(v => v.includes(apiKey))) {
+      throw new Error('请求参数或任务文本中含密钥，已取消预览');
+    }
+    const preview = { mode: 'preview', provider: providerId, model, ...messages, scenarioId: task.scenarioId, bytes: task.bytes };
+    return writeResult(JSON.stringify(preview, null, 2), args.out, inputs);
+  }
+  if (!apiKey && provider.id !== 'local') {
+    throw new Error('请在环境变量或当前目录的 .env 中设置 ' + provider.apiKeyEnv + '，也可先用 --preview 预览');
+  }
+  const baseUrl = provider.baseUrlEnv ? process.env[provider.baseUrlEnv]?.trim() || undefined : undefined;
+  let text: string;
+  try {
+    text = await requestModel({ providerId, model, apiKey, baseUrl, ...messages });
+  } catch (error) {
+    throw new Error(modelErrorHint(error));
+  }
+  const answer = parseLiveAnswer(text, task);
+  const audit = auditReview(report, answer);
+  const result = { mode: 'live', provider: providerId, model, answer, audit };
+  writeResult(JSON.stringify(result, null, 2), args.out, inputs);
+  if (!audit.passed) process.exitCode = 1;
+}
+
 async function handleReport(command: 'scan' | 'compare' | 'review', args: Args): Promise<void> {
   const { target, has, stringOption, out } = args;
   const count = stringOption('boards') ?? '5';
@@ -187,6 +252,8 @@ async function handleReport(command: 'scan' | 'compare' | 'review', args: Args):
     if (!report.items.length) throw new Error('未匹配到可审查的物料，请检查工程或器件编号');
     const input = stringOption('response');
     const protectedFiles = [target, ...parsed.scannedFiles];
+    const provider = stringOption('provider');
+    if (provider) return handleLiveReview(report, args, provider, protectedFiles);
     if (!input) return writeResult(createReviewPrompt(report), out, protectedFiles);
     const stat = fs.statSync(input);
     if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error('提案应为不超过 1 MiB 的 JSON 文件');

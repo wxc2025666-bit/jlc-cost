@@ -20,7 +20,7 @@ const cents = (yuan: number) => Math.round(yuan * 100);
 const compare = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
 // 仅导出选型所需的字段。工程名、路径、时间戳、建议排名与本地选择均不进入任务。
-export function serializeReview(report: ProjectCostReport): string {
+export function serializeReview(report: ProjectCostReport, omitEvidence = false): string {
   const rows = report.items.map((item) => {
     const ctx = item.sourceInstance.context;
     const candidates = item.alternatives.map((alt) => ({
@@ -34,12 +34,12 @@ export function serializeReview(report: ProjectCostReport): string {
       source: partData(item.matchedSourceProfile),
       order: item.orderQuantity, unit: item.estimatedOriginalUnitPriceRmb || null, fee: item.originalFeeRmb,
       vin: ctx.detectedInputVoltageV, vout: ctx.detectedOutputVoltageV, drive: ctx.detectedControlLogicV,
-      battery: ctx.isBatteryPowered, evidence: [...ctx.evidenceNotes].sort(), candidates,
+      battery: ctx.isBatteryPowered, evidence: omitEvidence ? undefined : [...ctx.evidenceNotes].sort(), candidates,
     };
   }).sort((a, b) => compare(keyOf(a.designators), keyOf(b.designators)));
   const data = {
     boards: report.boardCount, includeFee: report.includeSmtChangeoverFee, pinOnly: report.pinOnly,
-    excluded: report.unmappedItems.map((u) => [...u.designators].sort()).sort((a, b) => compare(keyOf(a), keyOf(b))),
+    excluded: omitEvidence ? report.unmappedItems.length : report.unmappedItems.map((u) => [...u.designators].sort()).sort((a, b) => compare(keyOf(a), keyOf(b))),
     rows,
   };
   // 工程中任意网络名也可能包含绝对路径。舍弃对应文本，避免把机器路径带入外部模型。

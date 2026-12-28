@@ -1,4 +1,5 @@
 /** 浏览器端仅使用 Web Crypto，在不支持摘要的环境中保留 CLI 复核路径。 */
+import { buildLiveTask, LiveTask } from '../core/live-review';
 import { ProjectCostReport } from '../core/types';
 import {
   auditReviewForScenario,
@@ -29,4 +30,11 @@ export async function auditReview(report: ProjectCostReport, answer: unknown): P
     throw new Error('核验时工程或报价已变化，请重新生成任务。');
   }
   return auditReviewForScenario(report, answer, id);
+}
+
+export async function createLiveTask(report: ProjectCostReport): Promise<LiveTask> {
+  const payload = serializeReview(report);
+  const id = await scenarioId(payload);
+  if (payload !== serializeReview(report)) throw new Error('工程已变化，请重新生成任务。');
+  return buildLiveTask(report, id);
 }
