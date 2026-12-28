@@ -2,7 +2,7 @@
 
 **同一张板，允许改版能省多少钱？如果只动同引脚器件呢？** 读入嘉立创 EDA 专业版原理图，先按网络电压、控制电平和器件参数筛选，再按实际订购量与换料费试算。也可以让 AI 提交一份候选清单，由本地规则逐行验算。
 
-[下载独立面板](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/panel-preview.html) · [下载 EDA 插件](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/jlc-cost-pilot-v1.2.0.eext) · [82 秒演示视频](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/docs/demo.webm) · [实测记录](docs/validation.md) · [AI 提案示例](docs/ai-review.md)
+[下载独立面板](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/panel-preview.html) · [下载 EDA 插件](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/jlc-cost-pilot-v1.2.0.eext) · [92 秒竖屏讲解与下载教程](docs/vertical.md) · [82 秒横屏演示](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/docs/demo.webm) · [实测记录](docs/validation.md) · [AI 提案示例](docs/ai-review.md)
 
 [![Windows 与 Linux 自动验收](https://github.com/wxc2025666-bit/jlc-cost/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/wxc2025666-bit/jlc-cost/actions/workflows/check.yml)　[MIT](LICENSE)　｜　默认离线，无需 API Key　｜　`#嘉立创EDA AI生态热身赛`
 
