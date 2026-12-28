@@ -1,18 +1,34 @@
-# JLC-CostPilot 1.2 · 嘉立创 EDA 选型与成本审查
+# JLC-CostPilot 1.3 · 嘉立创 EDA 选型与成本审查
 
-**同一张板，允许改版能省多少钱？如果只动同引脚器件呢？** 读入嘉立创 EDA 专业版原理图，先按网络电压、控制电平和器件参数筛选，再按实际订购量与换料费试算。也可以让 AI 提交一份候选清单，由本地规则逐行验算。
+**同一张板，允许改版能省多少钱？如果只动同引脚器件呢？** 读入嘉立创 EDA 专业版原理图，先按网络电压、控制电平和器件参数筛选，再按实际订购量与换料费试算。在面板里选用自己的 AI 服务，让模型解释选型和改版代价，再由本地规则逐项检查。
 
-[下载独立面板](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/panel-preview.html) · [下载 EDA 插件](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/jlc-cost-pilot-v1.2.0.eext) · [92 秒竖屏讲解与下载教程](docs/vertical.md) · [82 秒横屏演示](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/docs/demo.webm) · [实测记录](docs/validation.md) · [AI 提案示例](docs/ai-review.md)
+[**下载完整体验包 ZIP**](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/JLC-CostPilot-v1.3.0.zip) · [下载独立面板](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/panel-preview.html) · [下载 EDA 插件](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/jlc-cost-pilot-v1.3.0.eext) · [92 秒竖屏讲解与下载教程](docs/vertical.md) · [82 秒横屏演示](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/docs/demo.webm) · [实测记录](docs/validation.md) · [AI 提案示例](docs/ai-review.md)
 
 [![Windows 与 Linux 自动验收](https://github.com/wxc2025666-bit/jlc-cost/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/wxc2025666-bit/jlc-cost/actions/workflows/check.yml)　[MIT](LICENSE)　｜　默认离线，无需 API Key　｜　`#嘉立创EDA AI生态热身赛`
 
+## 从芯片选贵了说起
+
+上次我画完板子才发现，一颗芯片把成本抬高了。搜到便宜的型号，接着又得查电压、封装、库存，算小批量换料到底划不划算。我想在画图时就看到这些取舍，于是做了这个工具。
+
 ![24V 降压板。虚线标出当前输入电压，点击条形可定位候选及拦截依据。](docs/panel.png)
 
-## 一分钟体验
+## 让 AI 分析手上的板子
+
+解压完整体验包，双击 `panel-preview.html`，导入图页或保留示例。点 **AI 智能分析**，选择服务，填写自己的 API Key 和模型 ID。展开预览确认可发送的内容，再点 **发送并分析**。面板会把模型提案和本地默认方案放在一起对比，单独列出电气检查、差价和改版要点。没有合适的提案就不计收益。
+
+- 可选 DeepSeek、通义千问、智谱 GLM、Kimi、Gemini、OpenAI、Claude，或本机 OpenAI 兼容服务。每次只请求所选服务。云端可能按量收费。模型 ID 可改。
+- 遇到跨域限制，安装 Node.js 22+ 后双击包里的 `start-ai.cmd`，在自动打开的面板操作。也可把本机启动器显示的配对码填入 EDA 插件。
+- 本地比价、离线核验均无需密钥。“核验 Codex 原答”是存档回放。使用实时分析不需要登录 Codex。
+
+[配置、数据范围及实测记录](docs/live-ai.md) · [下载完整体验包](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/JLC-CostPilot-v1.3.0.zip)
+
+![AI 智能分析，可以先检查发送内容，再选用云端或本机模型](docs/ai-panel.png)
+
+## 一分钟离线体验
 
 下载 [panel-preview.html](release/panel-preview.html)，用浏览器打开。如果浏览器显示源码，先另存为 HTML。面板包含四份原始 `.esch2` 样例，使用与 CLI 相同的解析器。
 
-1. **给 AI 的降本建议做一次复核。** 保留默认的 24V 降压板和 5 片设置，点右上角“AI 提案核验”。先点“核验 Codex 原答”，本地重算差额 ¥50.80。再点“试试越压反例”，查看 5.5V 器件为何被拦截。关闭窗口，切到 100 片复用原答，任务编号将不再匹配。
+1. **给 AI 的降本建议做一次复核。** 保留默认的 24V 降压板和 5 片设置，点右上角“离线核验”。先点“核验 Codex 原答”，本地重算差额 ¥50.80。再点“试试越压反例”，查看 5.5V 器件为何被拦截。关闭窗口，切到 100 片复用原答，任务编号将不再匹配。
 2. **看电压边界。** 点输入上限图中的 MT2492。16V 上限低于当前输入，对应操作被锁定。切到“拦截”还能检查 C1 的 25V 备选电容。
 3. **看改版代价。** 切到 12V 电机控制板，先选 5 片，再勾选“仅同引脚候选”。预计节省从 ¥110.42 降到 ¥41.21。点开位号查看数量、单价和外围复核要求。
 4. **追驱动来源。** 切到 3.3V 栅极驱动，查看 Q1 的信号网络和原件告警。将驱动电平模拟为 10V，对照结果变化。模拟只影响当前选中的物料组，不改写原理图。
@@ -74,7 +90,7 @@ node dist/src/cli/index.js compare C116713 --live --vin 24 --vout 5
 
 ### AI 提案如何复核
 
-`review` 从工程生成选型任务。把任务交给支持 JSON 的模型，将回答另存为文件，再交给本地程序核价。任务含位号、器件和网络证据，分享前请检查保密范围。程序不会将图纸自动发往模型。
+`review` 从工程生成选型任务。使用 `--provider` 可直接分析，加 `--preview` 仅查看消息。[命令行接入方法](docs/live-ai.md#命令行)。也可以离线复核。把任务交给支持 JSON 的模型，将回答另存为文件，再交给本地程序核价。任务含位号、器件和网络证据，分享前请检查保密范围。程序不会将图纸自动发往模型。
 
 ```sh
 node dist/src/cli/index.js review examples/case2-24v-industrial-buck.eprj3 --out dist/task.txt
@@ -88,7 +104,7 @@ node dist/src/cli/index.js bench-models --response docs/model-codex.json
 
 ## EDA 插件
 
-在嘉立创 EDA 专业版的扩展管理器导入 [jlc-cost-pilot-v1.2.0.eext](release/jlc-cost-pilot-v1.2.0.eext)，启用后打开原理图，通过“选型比价助手”进入面板。支持比对选中器件、扫描当前图页和跟随点选。联网查价需要对应的外部交互权限。放置操作会再次比对系统库 UUID、C 编号和制造商型号，未唯一匹配时取消。仅绑定鼠标，最终落点由使用者确认。
+在嘉立创 EDA 专业版的扩展管理器导入 [jlc-cost-pilot-v1.3.0.eext](release/jlc-cost-pilot-v1.3.0.eext)，启用后打开原理图，通过“选型比价助手”进入面板。支持比对选中器件、扫描当前图页和跟随点选。联网查价与请求模型需要对应的外部交互权限。放置操作会再次比对系统库 UUID、C 编号和制造商型号，未唯一匹配时取消。仅绑定鼠标，最终落点由使用者确认。
 
 本次验证覆盖官方 CLI、独立浏览器、安装包内容和模拟宿主接口。尚未在真实 EDA 画布完成导入与放置验收。
 

@@ -12,10 +12,12 @@
 
 ## 在电脑上试用
 
+可直接[下载 1.3 体验包](https://raw.githubusercontent.com/wxc2025666-bit/jlc-cost/main/release/JLC-CostPilot-v1.3.0.zip)，解压后双击 `panel-preview.html`。视频录制于 1.2 版。1.3 的“AI 智能分析”可[实时请求自选模型](live-ai.md)，视频中的原答回放移至“离线核验”。也可以按视频演示下载整个仓库。
+
 1. 打开 [GitHub 仓库](https://github.com/wxc2025666-bit/jlc-cost)，点击绿色 **Code**，选择 **Download ZIP**。也可以 [直接下载 ZIP](https://github.com/wxc2025666-bit/jlc-cost/archive/refs/heads/main.zip)。
 2. 解压后打开 `jlc-cost-main/release`，双击 `panel-preview.html`，用浏览器离线体验。
-3. 要在嘉立创 EDA 专业版中使用，可在扩展管理器中导入 `jlc-cost-pilot-v1.2.0.eext`。
-4. 建议先用默认的示例 02 和 5 片设置，依次点击“AI 提案核验”“核验 Codex 原答”“试试越压反例”。
+3. 要在嘉立创 EDA 专业版中使用，可在扩展管理器中导入 `jlc-cost-pilot-v1.3.0.eext`。
+4. 建议先用默认的示例 02 和 5 片设置，依次点击“离线核验”“核验 Codex 原答”“试试越压反例”。
 
 | 时间 | 内容 |
 | --- | --- |

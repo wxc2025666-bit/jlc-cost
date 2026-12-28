@@ -1,0 +1,21 @@
+{
+  "mode": "live",
+  "provider": "local",
+  "model": "qwen2.5-0.5b-instruct",
+  "answer": {
+    "scenarioId": "bom-v1-f256761dc4497ae7",
+    "picks": [],
+    "checks": []
+  },
+  "audit": {
+    "scenarioId": "bom-v1-f256761dc4497ae7",
+    "passed": false,
+    "decisions": [],
+    "violations": [
+      "没有待核验的提案"
+    ],
+    "originalTotalCostRmb": 161.26,
+    "estimatedTotalSavingRmb": null,
+    "proposedTotalCostRmb": null
+  }
+}
